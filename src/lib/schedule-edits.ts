@@ -196,7 +196,10 @@ export function applyToggleEntryFixed(
 export function applyRemoveWorkEntriesForDate(schedule: Schedule, targetDate: Date): Schedule {
   return {
     ...schedule,
-    entries: schedule.entries.filter((e) => !(e.assignment === 'Work' && isSameDay(e.date, targetDate))),
+    // A pre-assigned shift can be removed too; the roster keeps the pre-assignment (and warns).
+    entries: schedule.entries.filter(
+      (e) => !((e.assignment === 'Work' || e.assignment === 'Pre-assigned') && isSameDay(e.date, targetDate)),
+    ),
   };
 }
 

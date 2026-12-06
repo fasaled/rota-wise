@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ElementType } from 'react';
 import { Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -11,6 +11,9 @@ export interface PickerItem {
   warning?: boolean;
   disabled?: boolean;
   selected?: boolean;
+  /** An action rather than a choice (e.g. remove the shift): drawn in red, never the default option. */
+  destructive?: boolean;
+  icon?: ElementType;
 }
 
 interface PickerListProps {
@@ -22,8 +25,6 @@ interface PickerListProps {
   emptyText: string;
   /** Several options can be selected; picking toggles them. */
   multiple?: boolean;
-  /** Extra action rendered above the options. */
-  header?: ReactNode;
 }
 
 /**
@@ -37,7 +38,6 @@ export function PickerList({
   searchPlaceholder,
   emptyText,
   multiple = false,
-  header,
 }: PickerListProps) {
   const baseId = useId();
   const [query, setQuery] = useState('');
@@ -49,7 +49,13 @@ export function PickerList({
   }, [items, query]);
 
   const enabled = useMemo(() => filtered.filter((item) => !item.disabled), [filtered]);
-  const active = enabled.find((item) => item.id === activeId) ?? enabled[0] ?? null;
+  // Until the user moves, the current choice (or the first doctor) is active, never an action:
+  // Enter right after opening must not remove anything.
+  const active =
+    enabled.find((item) => item.id === activeId) ??
+    enabled.find((item) => item.selected && !item.destructive) ??
+    enabled.find((item) => !item.destructive) ??
+    null;
   const optionId = (id: string) => `${baseId}-${id}`;
 
   useEffect(() => {
@@ -111,7 +117,6 @@ export function PickerList({
           className="w-full bg-transparent py-0.5 text-sm outline-none placeholder:text-muted-foreground"
         />
       </div>
-      {header}
       <ul
         id={`${baseId}-list`}
         role="listbox"
@@ -136,13 +141,19 @@ export function PickerList({
             className={cn(
               'flex items-center gap-2 px-2.5 py-1.5 text-sm',
               item.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer',
-              active?.id === item.id && 'bg-accent text-accent-foreground',
+              item.destructive && 'border-b text-destructive',
+              active?.id === item.id && 'bg-accent',
+              active?.id === item.id && !item.destructive && 'text-accent-foreground',
             )}
           >
-            <Check
-              className={cn('h-3.5 w-3.5 shrink-0 text-primary', !item.selected && 'invisible')}
-              aria-hidden="true"
-            />
+            {item.icon ? (
+              <item.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <Check
+                className={cn('h-3.5 w-3.5 shrink-0 text-primary', !item.selected && 'invisible')}
+                aria-hidden="true"
+              />
+            )}
             <span className="flex-1 truncate">{item.label}</span>
             {item.hint && (
               <span

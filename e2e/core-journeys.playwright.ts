@@ -197,10 +197,10 @@ test.describe('Persistence', () => {
     await openAppOnRoster(page);
     await expect(page.getByLabel('Name').first()).toHaveValue('Dr. Ada');
 
-    await waitForSavedFileMatching(
-      page,
-      (parsed) => parsed.formValues?.doctors?.some((d) => d.name === 'Dr. Ada') ?? false,
-    );
+    // Opening does not rewrite the file; the browser's working copy is what a reload restores.
+    await expect
+      .poll(async () => (await readWorkingCopy(page))?.formValues?.doctors?.some((d) => d.name === 'Dr. Ada') ?? false)
+      .toBe(true);
 
     await page.reload();
     await page.locator('aside.app-sidebar').waitFor({ state: 'visible', timeout: 15_000 });

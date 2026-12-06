@@ -144,8 +144,7 @@ does not expose it.
 
 ## Language and theme are chrome, not content
 
-EN/ES and light/dark/system live in the sidebar footer (the **More** menu of
-the bottom bar on phones) so they are reachable from every tab and never mixed
+EN/ES and light/dark/system live in the sidebar footer so they are reachable from every tab and never mixed
 with roster fields. Language preference and theme are the only `localStorage`
 keys; roster data is not stored there. A link can force a language with
 `?lang=en` or `?lang=es`.
@@ -193,11 +192,20 @@ doctors are disabled in the picker and such drops are refused.
 
 ---
 
-## Phones get an agenda, not a shrunken grid
+## One screen: the desktop one
 
-Seven columns do not fit a duty phone. Under 640 px the month is a list of
-days with the same chips and pickers; drag and drop is replaced by the
-pickers. Tablets and desktops keep the grid.
+The rota is built and checked on a computer. Phones and tablets show the same
+full desktop screen, zoomed out (the viewport is fixed at 1280 px wide), so a
+colleague sees exactly what the person who made the rota sees. There is no
+separate phone layout to keep in step.
+
+## The keyboard reaches everything
+
+Every control of the calendar is a button in the Tab order; the arrow keys
+move between days so a month is not ninety Tab presses. Menus (filter, doctor
+picker) are walked with the arrows and close when the focus leaves them.
+Toasts are rendered from translation keys, so a toast on screen follows a
+language switch.
 
 ---
 

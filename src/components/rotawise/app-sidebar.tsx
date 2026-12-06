@@ -1,19 +1,8 @@
-import { Check, MoreHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import LanguageSelector from '@/components/rotawise/language-selector';
 import { ThemeToggle } from '@/components/theme-toggle';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { useLanguage } from '@/context/language-context';
-import { useTheme } from '@/context/theme-context';
-import type { Language, TranslationKey } from '@/lib/i18n';
-import type { Theme } from '@/lib/theme';
+import type { TranslationKey } from '@/lib/i18n';
 import { SOURCE_CODE_URL } from '@/lib/source';
 
 export type AppTab = 'config' | 'calendar' | 'weekly' | 'monthly';
@@ -31,58 +20,6 @@ interface AppSidebarProps {
   onTabChange: (tab: AppTab) => void;
 }
 
-const LANGUAGES: { value: Language; labelKey: TranslationKey }[] = [
-  { value: 'en', labelKey: 'language.en' },
-  { value: 'es', labelKey: 'language.es' },
-];
-
-const THEMES: { value: Theme; labelKey: TranslationKey }[] = [
-  { value: 'light', labelKey: 'theme.light' },
-  { value: 'dark', labelKey: 'theme.dark' },
-  { value: 'system', labelKey: 'theme.system' },
-];
-
-/** Language, theme and source link for the phone layout, where the sidebar footer is hidden. */
-function MobileSettingsMenu() {
-  const { t, language, setLanguage } = useLanguage();
-  const { theme, setTheme } = useTheme();
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button type="button" className="sidebar-more" aria-label={t('nav.settings')}>
-          <MoreHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">{t('nav.more')}</span>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="w-52">
-        <DropdownMenuLabel>{t('language.selector.label')}</DropdownMenuLabel>
-        {LANGUAGES.map(({ value, labelKey }) => (
-          <DropdownMenuItem key={value} onClick={() => setLanguage(value)}>
-            <Check className={cn('h-4 w-4 mr-2', language !== value && 'invisible')} aria-hidden="true" />
-            {t(labelKey)}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>{t('theme.label')}</DropdownMenuLabel>
-        {THEMES.map(({ value, labelKey }) => (
-          <DropdownMenuItem key={value} onClick={() => setTheme(value)}>
-            <Check className={cn('h-4 w-4 mr-2', theme !== value && 'invisible')} aria-hidden="true" />
-            {t(labelKey)}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <a href={SOURCE_CODE_URL} target="_blank" rel="noopener noreferrer" title={t('license.sourceTitle')}>
-            <span className="w-4 mr-2" aria-hidden="true" />
-            {t('license.source')}
-          </a>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 export function AppSidebar({ navItems, activeTab, onTabChange }: AppSidebarProps) {
   const { t } = useLanguage();
 
@@ -96,7 +33,7 @@ export function AppSidebar({ navItems, activeTab, onTabChange }: AppSidebarProps
           height={28}
           className="h-7 w-7 shrink-0 drop-shadow-[0_2px_8px_rgba(37,99,235,0.6)]"
         />
-        <span className="text-sm font-semibold text-white hidden md:block truncate">
+        <span className="text-sm font-semibold text-white truncate">
           Rota<span className="text-blue-400 font-normal">wise</span>
         </span>
       </div>
@@ -123,7 +60,6 @@ export function AppSidebar({ navItems, activeTab, onTabChange }: AppSidebarProps
             </button>
           );
         })}
-        <MobileSettingsMenu />
       </nav>
 
       <div className="sidebar-bottom-controls border-t border-white/10 p-2 flex flex-col gap-1">

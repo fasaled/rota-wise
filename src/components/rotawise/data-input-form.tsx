@@ -27,12 +27,12 @@ import type { ScheduleFormValues, Unit } from '@/lib/types';
 import { scheduleFormSchema } from '@/lib/schedule-form-schema';
 import { cn, generateId } from '@/lib/utils';
 import { useLanguage } from '@/context/language-context';
-import { useMediaQuery } from '@/hooks/use-media-query';
 import { DoctorCard } from './form/doctor-card';
 import { FieldError } from './form/field-error';
 import { FIELD_LABEL } from './form/styles';
 import { HolidayTools } from './form/holiday-tools';
 import { MultiDatePicker } from './form/multi-date-picker';
+import { useDayPickerLabels } from './form/day-picker-labels';
 import { UnitCard } from './form/unit-card';
 
 interface DataInputFormProps {
@@ -98,13 +98,13 @@ const ADD_BUTTON_CLASS =
 const DataInputForm = forwardRef<UseFormReturn<ScheduleFormValues>, DataInputFormProps>(
   ({ initialValues, onValuesChange }, ref) => {
     const { t, currentDateFnsLocale } = useLanguage();
-    const twoMonths = useMediaQuery('(min-width: 768px)');
 
     const form = useForm<ScheduleFormValues>({
       resolver: zodResolver(scheduleFormSchema),
       defaultValues: toDefaultValues(initialValues),
     });
     const { control } = form;
+    const dayPickerLabels = useDayPickerLabels();
     useImperativeHandle(ref, () => form, [form]);
 
     const doctorsArray = useFieldArray({ control, name: 'doctors' });
@@ -247,13 +247,17 @@ const DataInputForm = forwardRef<UseFormReturn<ScheduleFormValues>, DataInputFor
                       <Calendar
                         mode="range"
                         selected={{ from: startDate, to: endDate } as DateRange}
-                        onSelect={(r: DateRange | undefined) => {
-                          form.setValue('startDate', r?.from as Date, { shouldValidate: true, shouldDirty: true });
-                          form.setValue('endDate', r?.to as Date, { shouldValidate: true, shouldDirty: true });
+                        onSelect={(r: DateRange | undefined, day: Date) => {
+                          // With a whole period already chosen, a click starts a new one
+                          // (react-day-picker would stretch the old one to that day).
+                          const next = startDate && endDate ? { from: day, to: undefined } : r;
+                          form.setValue('startDate', next?.from as Date, { shouldValidate: true, shouldDirty: true });
+                          form.setValue('endDate', next?.to as Date, { shouldValidate: true, shouldDirty: true });
                         }}
+                        labels={dayPickerLabels}
                         locale={currentDateFnsLocale}
                         defaultMonth={startDate}
-                        numberOfMonths={twoMonths ? 2 : 1}
+                        numberOfMonths={2}
                         initialFocus
                       />
                     </PopoverContent>

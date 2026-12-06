@@ -87,13 +87,6 @@
       "type": "image/png",
       "form_factor": "wide",
       "label": "Rotawise schedule calendar view"
-    },
-    {
-      "src": "/screenshots/mobile.png",
-      "sizes": "540x960",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Rotawise on mobile"
     }
   ]
 }

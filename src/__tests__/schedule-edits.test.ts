@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import { parseDateValue, toDateKey } from '../lib/dates';
-import { applyRosterToSchedule, syncScheduleWithRoster } from '../lib/schedule-edits';
+import { applyRemoveWorkEntriesForDate, applyRosterToSchedule, syncScheduleWithRoster } from '../lib/schedule-edits';
 import type { Schedule, ScheduleEntry } from '../lib/types';
 
 const d = (key: string) => parseDateValue(key);
@@ -100,5 +100,22 @@ describe('applyRosterToSchedule: two days in a row', () => {
     expect(onDay(out.schedule, '2026-10-05')).toEqual(['a:Pre-assigned']);
     expect(onDay(out.schedule, '2026-10-06')).toEqual([]);
     expect(out.blocked.map((b) => toDateKey(b.date))).toEqual(['2026-10-06']);
+  });
+});
+
+describe('applyRemoveWorkEntriesForDate', () => {
+  it('removes the shift of the day, pre-assigned included, and keeps free days', () => {
+    const date = parseDateValue('2026-10-01');
+    const schedule: Schedule = {
+      startDate: date,
+      endDate: parseDateValue('2026-10-31'),
+      entries: [
+        { date, doctorId: 'a', assignment: 'Pre-assigned', dayOfWeek: '' },
+        { date, doctorId: 'b', assignment: 'Free', dayOfWeek: '' },
+        { date: parseDateValue('2026-10-02'), doctorId: 'c', assignment: 'Work', dayOfWeek: '' },
+      ],
+    };
+    const after = applyRemoveWorkEntriesForDate(schedule, date).entries.map((e) => `${toDateKey(e.date)}:${e.doctorId}:${e.assignment}`);
+    expect(after).toEqual(['2026-10-01:b:Free', '2026-10-02:c:Work']);
   });
 });

@@ -280,5 +280,9 @@
   "page.toast.preAssignmentApplied.description": "{doctor} pasa a tener la guardia del {date}, que era de {previous}.",
   "warnings.preAssignmentBlocked": "{doctor} está preasignado el {date} en la planilla, pero no se aplica: haría guardia dos días seguidos.",
   "warnings.preAssignmentOverridden": "{doctor} está preasignado el {date} en la planilla, pero en el calendario esa guardia es de {other}. Al generar de nuevo volverá a {doctor} salvo que el día esté fijado.",
-  "warnings.preAssignmentUncovered": "{doctor} está preasignado el {date} en la planilla, pero ese día no tiene guardia en el calendario."
+  "warnings.preAssignmentUncovered": "{doctor} está preasignado el {date} en la planilla, pero ese día no tiene guardia en el calendario.",
+  "calendar.nav.previousMonth": "Mes anterior",
+  "calendar.nav.nextMonth": "Mes siguiente",
+  "form.datesOutsidePeriod": "{count} más fuera del periodo (sin efecto)",
+  "form.datesOutsidePeriod.remove": "Quitarlas"
 }

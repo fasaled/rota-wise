@@ -26,6 +26,8 @@ interface Options {
  * - `suspend()` / `resume()` bracket operations that swap the document and
  *   the file binding (open, drop, new) so a stale document is never written
  *   into a newly bound file.
+ * - The file is only written when the document differs from what is in it:
+ *   opening a file (or restoring the session) does not rewrite it.
  * - If the browser has revoked write access, auto-save to the file pauses
  *   (`autoSaveBlocked`) until `reactivate()` is called from a user gesture.
  */
@@ -57,16 +59,27 @@ export function useDocumentPersistence({
     setBlocked(false);
   }, [fileHandle, setBlocked]);
 
-  const persist = useDebouncedCallback(async (doc: AppFileData, bound: boolean) => {
+  // What the bound file holds, serialized: the first document seen after a new
+  // binding is the one that was just read from (or written to) that file.
+  const fileContent = useRef<{ handle: FileSystemFileHandle | null; json: string | null }>({ handle: null, json: null });
+
+  const persist = useDebouncedCallback(async (doc: AppFileData, handle: FileSystemFileHandle | null) => {
     if (suspendedRef.current) return;
     try {
-      await saveWorkingCopy(doc, { mode: bound ? 'file' : 'browser', fileName });
+      await saveWorkingCopy(doc, { mode: handle ? 'file' : 'browser', fileName });
     } catch (err) {
       onBrowserError(err);
     }
-    if (!bound || blockedRef.current) return;
+    if (!handle || blockedRef.current) return;
+    const json = JSON.stringify(doc);
+    if (fileContent.current.handle !== handle) {
+      fileContent.current = { handle, json };
+      return;
+    }
+    if (fileContent.current.json === json) return;
     try {
       await saveToFile(doc);
+      fileContent.current = { handle, json };
     } catch (err) {
       if (err instanceof FilePermissionError) setBlocked(true);
       else onFileError(err);
@@ -75,7 +88,7 @@ export function useDocumentPersistence({
 
   useEffect(() => {
     if (!enabled || suspendedRef.current) return;
-    persist(data, Boolean(fileHandle));
+    persist(data, fileHandle);
   }, [data, fileHandle, enabled, persist]);
 
   // Do not lose the last half second of edits when the tab is hidden or closed.
@@ -110,13 +123,14 @@ export function useDocumentPersistence({
     setBlocked(false);
     try {
       await saveToFile(latest.current);
+      fileContent.current = { handle: fileHandle, json: JSON.stringify(latest.current) };
     } catch (err) {
       if (err instanceof FilePermissionError) setBlocked(true);
       else onFileError(err);
       return false;
     }
     return true;
-  }, [requestWritePermission, saveToFile, setBlocked, onFileError]);
+  }, [requestWritePermission, saveToFile, setBlocked, onFileError, fileHandle]);
 
   return { autoSaveBlocked, suspend, resume, reactivate, cancelPending: persist.cancel };
 }

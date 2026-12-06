@@ -37,6 +37,8 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const menuId = useId();
+  // Escape gives the focus back to the field without opening the menu again.
+  const quietFocusRef = useRef(false);
 
   // Close on outside click
   useEffect(() => {
@@ -62,6 +64,37 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
     inputRef.current?.focus();
   };
 
+  // Leaving the widget with Tab (or a click elsewhere) closes the menu. Checked
+  // a frame later: moving between levels re-renders the focused button away.
+  const handleBlur = () => {
+    requestAnimationFrame(() => {
+      if (!containerRef.current?.contains(document.activeElement)) close();
+    });
+  };
+
+  // ↓ / ↑ move through the menu options; Escape closes and returns to the field.
+  const handleMenuKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
+      close();
+      quietFocusRef.current = true;
+      inputRef.current?.focus();
+      quietFocusRef.current = false;
+      return;
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const options = Array.from(containerRef.current?.querySelectorAll<HTMLElement>('[data-filter-option]') ?? []);
+    if (!isOpen) setIsOpen(true);
+    if (options.length === 0) return;
+    e.preventDefault();
+    const index = options.indexOf(document.activeElement as HTMLElement);
+    const next =
+      index === -1
+        ? e.key === 'ArrowDown' ? 0 : options.length - 1
+        : (index + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+    options[next].focus();
+  };
+
   const navigateTo = (lvl: DropdownLevel) => {
     setLevel(lvl);
     setSearchText('');
@@ -82,7 +115,6 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
         onFiltersChange(activeFilters.slice(0, -1));
       }
     }
-    if (e.key === 'Escape') close();
   };
 
   const toggleFilter = (filter: ActiveFilter) => {
@@ -109,7 +141,7 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
   ].filter(o => searchText === '' || o.label.toLowerCase().includes(searchText.toLowerCase()));
 
   return (
-    <div ref={containerRef} className="relative w-full">
+    <div ref={containerRef} className="relative w-full" onBlur={handleBlur} onKeyDown={handleMenuKeys}>
 
       {/* Search bar */}
       <div
@@ -154,7 +186,9 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
           value={searchText}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
-          onFocus={() => setIsOpen(true)}
+          onFocus={() => {
+            if (!quietFocusRef.current) setIsOpen(true);
+          }}
           onClick={e => e.stopPropagation()}
           placeholder={activeFilters.length === 0 ? t('calendar.filter.addFilter') : ''}
           aria-label={t('calendar.filter.addFilter')}
@@ -184,7 +218,11 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
           id={menuId}
           className="absolute top-full left-0 z-50 mt-1 min-w-[220px] rounded-md border bg-popover shadow-md text-popover-foreground"
           onClick={e => e.stopPropagation()}
-          onMouseDown={e => e.stopPropagation()}
+          onMouseDown={e => {
+            e.stopPropagation();
+            // A click on the menu's padding must not take the focus away (and close it).
+            if (!(e.target as HTMLElement).closest('button, input')) e.preventDefault();
+          }}
         >
           {/* Root level */}
           {level === 'root' && (
@@ -195,6 +233,8 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
                 rootOptions.map(option => (
                   <button
                     type="button"
+                    tabIndex={-1}
+                    data-filter-option
                     key={option.key}
                     className="flex w-full items-center justify-between px-3 py-2 text-sm hover:bg-muted transition-colors"
                     onClick={() => navigateTo(option.key === 'doctor' ? 'doctor' : 'assignment')}
@@ -212,6 +252,8 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
             <div>
               <button
                 type="button"
+                tabIndex={-1}
+                data-filter-option
                 className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground border-b hover:bg-muted transition-colors"
                 onClick={() => navigateTo('root')}
               >
@@ -239,6 +281,8 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
                       return (
                         <button
                           type="button"
+                          tabIndex={-1}
+                          data-filter-option
                           key={doc.id}
                           className={cn(
                             "flex w-full items-center gap-2.5 px-3 py-1.5 text-sm hover:bg-muted transition-colors",
@@ -263,6 +307,8 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
             <div>
               <button
                 type="button"
+                tabIndex={-1}
+                data-filter-option
                 className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground border-b hover:bg-muted transition-colors"
                 onClick={() => navigateTo('root')}
               >
@@ -276,6 +322,8 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
                   return (
                     <button
                       type="button"
+                      tabIndex={-1}
+                      data-filter-option
                       key={value}
                       className={cn(
                         "flex w-full items-center gap-2.5 px-3 py-1.5 text-sm hover:bg-muted transition-colors",

@@ -30,7 +30,7 @@ src/
 │   ├── use-history.ts               Generic undo / redo stacks
 │   ├── use-undo-shortcuts.ts        Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z, Ctrl+Y
 │   ├── use-file-drop.ts             Drag a .rw file onto the window
-│   └── use-media-query.ts, use-debounced-callback.ts, use-info-bar.ts
+│   └── use-debounced-callback.ts, use-info-bar.ts
 ├── lib/
 │   ├── schedule-generator.ts    Attempts: greedy pass + repair, best-of-N
 │   ├── schedule-eligibility.ts  Per-doctor hard rules (generator + calendar picker)
@@ -260,7 +260,7 @@ theme, language. Playwright in `e2e/` for journeys. No Jest. File pattern
 Prefer extending `e2e/core-journeys.playwright.ts`,
 `e2e/coverage-derivation.playwright.ts` or `e2e/regressions.playwright.ts`
 (one test per fixed bug: roster edits with a schedule, redo, keyboard picker,
-phone layout) over adding enzyme-style tests.
+desktop screen on phones, the functional-review findings) over adding enzyme-style tests.
 
 ### ADR 11 — Word export, not spreadsheets
 

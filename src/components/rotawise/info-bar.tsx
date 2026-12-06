@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { X, CheckCircle2, AlertTriangle, XCircle, Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/context/language-context';
-import type { InfoBarMessage } from '@/hooks/use-info-bar';
+import type { InfoBarMessage, InfoBarText } from '@/hooks/use-info-bar';
 
 const severityConfig = {
   success: {
@@ -36,6 +36,7 @@ interface InfoBarProps {
 
 function InfoBar({ message, onDismiss }: InfoBarProps) {
   const { t } = useLanguage();
+  const text = (value: InfoBarText) => (typeof value === 'string' ? value : t(value.key, value.params));
   const config = severityConfig[message.severity];
   const { Icon } = config;
   const [visible, setVisible] = useState(false);
@@ -58,8 +59,8 @@ function InfoBar({ message, onDismiss }: InfoBarProps) {
     >
       <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', config.iconClass)} aria-hidden="true" />
       <div className="flex-1 min-w-0">
-        <p className="font-medium leading-snug">{message.title}</p>
-        {message.description && <p className="mt-0.5 leading-snug opacity-80 text-xs">{message.description}</p>}
+        <p className="font-medium leading-snug">{text(message.title)}</p>
+        {message.description && <p className="mt-0.5 leading-snug opacity-80 text-xs">{text(message.description)}</p>}
       </div>
       <button
         type="button"

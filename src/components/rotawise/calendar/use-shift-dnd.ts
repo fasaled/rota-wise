@@ -4,7 +4,7 @@ import type { Locale } from 'date-fns';
 import { PointerSensor, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core';
 import type { DoctorProfile, Schedule, ScheduleEntry } from '@/lib/types';
 import type { TFunction } from '@/lib/i18n';
-import type { InfoBarMessage } from '@/hooks/use-info-bar';
+import { msg, type InfoBarMessage } from '@/hooks/use-info-bar';
 import { isDateInArray } from '@/lib/schedule-coverage';
 import { isConsecutiveShift } from '@/lib/schedule-eligibility';
 import { assignmentFor, isWorkLike } from './chips';
@@ -81,8 +81,8 @@ export function useShiftDragAndDrop({
       if (hasDoctorFilter) {
         onNotify({
           severity: 'error',
-          title: t('calendar.toast.filterDisablesDrag.title'),
-          description: t('calendar.toast.filterDisablesDrag.description'),
+          title: msg('calendar.toast.filterDisablesDrag.title'),
+          description: msg('calendar.toast.filterDisablesDrag.description'),
           autoDismissMs: 5000,
         });
         return;
@@ -116,8 +116,8 @@ export function useShiftDragAndDrop({
       if (consecutive) {
         onNotify({
           severity: 'error',
-          title: t('calendar.toast.consecutiveDays.title'),
-          description: t('calendar.toast.consecutiveDays.description', {
+          title: msg('calendar.toast.consecutiveDays.title'),
+          description: msg('calendar.toast.consecutiveDays.description', {
             doctorName: consecutive.doctor?.name ?? t('calendar.removedDoctor'),
             targetDate: format(consecutive.date, 'PPP', { locale }),
           }),
@@ -151,8 +151,8 @@ export function useShiftDragAndDrop({
       if (conflict) {
         onNotify({
           severity: 'warning',
-          title: t('calendar.toast.ruleOverridden.title'),
-          description: t('calendar.toast.ruleOverridden.description', {
+          title: msg('calendar.toast.ruleOverridden.title'),
+          description: msg('calendar.toast.ruleOverridden.description', {
             doctorName: conflict.doctor.name,
             targetDate: format(conflict.date, 'PPP', { locale }),
           }),
@@ -161,15 +161,15 @@ export function useShiftDragAndDrop({
       } else if (onTarget) {
         onNotify({
           severity: 'success',
-          title: t('calendar.toast.doctorsSwapped.title'),
-          description: t('calendar.toast.doctorsSwapped.description'),
+          title: msg('calendar.toast.doctorsSwapped.title'),
+          description: msg('calendar.toast.doctorsSwapped.description'),
           autoDismissMs: 3000,
         });
       } else {
         onNotify({
           severity: 'success',
-          title: t('calendar.toast.doctorMoved.title'),
-          description: t('calendar.toast.doctorMoved.description'),
+          title: msg('calendar.toast.doctorMoved.title'),
+          description: msg('calendar.toast.doctorMoved.description'),
           autoDismissMs: 3000,
         });
       }

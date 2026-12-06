@@ -224,31 +224,197 @@ test.describe('Pins and pre-assignments', () => {
   });
 });
 
-test.describe('Phone layout', () => {
-  test.use({ viewport: { width: 390, height: 800 } });
+test.describe('Phones and tablets', () => {
+  test.use({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true });
 
-  test('shows the month as an agenda and offers language and theme in the More menu', async ({ page }) => {
+  test('show the whole desktop screen, zoomed out', async ({ page }) => {
     const errors = collectPageErrors(page);
     await mockFileSystemAccess(page, JSON.parse(octoberFile()));
-    await page.goto('/');
-    await page.locator('aside.app-sidebar').waitFor({ state: 'visible', timeout: 15_000 });
-    await openFileFromMenu(page);
-    await navButton(page, 'Calendar').click();
-
-    const agenda = page.getByRole('list', { name: /October/i });
-    await expect(agenda).toBeVisible();
-    await expect(agenda.getByText('Dr. Ada')).toBeVisible();
-    await expect(page.locator('.grid-cols-7')).toHaveCount(0);
-
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(0);
-
-    await page.getByRole('button', { name: 'Language, theme and more' }).click();
-    await page.getByRole('menuitem', { name: 'Español' }).click();
-    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await openAppAndLoadFile(page);
+    expect(await page.evaluate(() => window.innerWidth)).toBe(1280);
+    await expect(page.locator('.grid-cols-7').last().getByText('Dr. Ada')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe('Functional review 2026-12-07', () => {
+  test('Generate clicked before the roster form has loaded still generates', async ({ page }) => {
+    test.setTimeout(45_000);
+    await mockFileSystemAccess(page, JSON.parse(octoberFile()));
+    await openAppAndLoadFile(page);
+    await page.waitForTimeout(1000);
+    // Next visit: the form's code arrives late, as on a slow connection.
+    await page.route('**/data-input-form.tsx*', async (route) => {
+      await new Promise((r) => setTimeout(r, 1500));
+      await route.continue();
+    });
+    await page.reload();
+    const generate = page.getByRole('button', { name: 'Generate schedule' });
+    await expect(generate).toBeEnabled({ timeout: 15_000 });
+    await generate.click();
+    const keep = page.getByRole('button', { name: /Keep pinned/i });
+    if (await keep.isVisible().catch(() => false)) await keep.click();
+    await expect(page.getByText('Schedule generated')).toBeVisible({ timeout: 20_000 });
+  });
+
+  test('a new period replaces the old one, and dates left outside it can be removed', async ({ page }) => {
+    await mockFileSystemAccess(page, JSON.parse(octoberFile()));
+    await openAppAndLoadFile(page);
+    await navButton(page, 'Roster').click();
+
+    await expect(page.locator('#schedule-period')).toHaveText(/Oct 1, 2026 → Oct 14, 2026/);
+    await page.locator('#schedule-period').click();
+    await expect(page.getByRole('button', { name: 'Next month' })).toBeVisible();
+    // Two months are shown (October, November): pick 9 → 20 November.
+    await page.getByRole('gridcell', { name: '9', exact: true }).last().click();
+    await page.getByRole('gridcell', { name: '20', exact: true }).last().click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#schedule-period')).toHaveText(/Nov 9, 2026 → Nov 20, 2026/);
+
+    // Dr. Ada's pre-assignment on 1 Oct is now outside the period.
+    await expect(page.getByText('1 more outside the period (no effect)')).toBeVisible();
+    await page.getByRole('button', { name: 'Remove them' }).click();
+    await expect(page.getByText(/outside the period/)).toHaveCount(0);
+    await waitForSavedFileMatching(page, (file) =>
+      file.formValues.doctors.every((d) => (d.preAssignedWorkDates ?? []).length === 0),
+    );
+  });
+
+  test('opening a file does not write to it until something changes', async ({ page }) => {
+    await mockFileSystemAccess(page, JSON.parse(octoberFile()));
+    await openAppAndLoadFile(page);
+    await page.waitForTimeout(1500);
+    expect(await page.evaluate(() => (window as unknown as { __lastSavedData: string | null }).__lastSavedData)).toBeNull();
+
+    await page.getByText('Select doctor').first().click();
+    await page.getByRole('option', { name: 'Dr. Bob' }).click();
+    await waitForSavedFileMatching(page, (file) => file.schedule!.entries.some((e) => e.doctorId === 'd2'));
+  });
+
+  test('a toast on screen follows a language switch; month arrows are translated', async ({ page }) => {
+    await mockFileSystemAccess(page, JSON.parse(octoberFile()));
+    await openAppAndLoadFile(page);
+    await page.waitForTimeout(1000);
+    await page.reload();
+    await expect(page.getByText('Session restored')).toBeVisible();
+    await page.getByRole('button', { name: 'English' }).click();
+    await page.getByRole('menuitem', { name: 'Español' }).click();
+    await expect(page.getByText('Sesión restaurada')).toBeVisible();
+
+    await navButton(page, 'Planilla').click();
+    await page.locator('#schedule-period').click();
+    await expect(page.getByRole('button', { name: 'Mes anterior' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Mes siguiente' })).toBeVisible();
+  });
+
+  test('a day with many entries shows all of them', async ({ page }) => {
+    const file = JSON.parse(
+      createTestFileJson({
+        units: [],
+        doctors: [
+          { id: 'd1', name: 'Dr. Ada' },
+          { id: 'd2', name: 'Dr. Bob', freeDates: ['2026-10-01'] },
+          { id: 'd3', name: 'Dr. Cy', freeDates: ['2026-10-01'] },
+          { id: 'd4', name: 'Dr. Dee', freeDates: ['2026-10-01'] },
+          { id: 'd5', name: 'Dr. Eve', excludedDates: ['2026-10-01'] },
+        ],
+        scheduleRange: { start: '2026-10-01', end: '2026-10-14' },
+        preAssignedWork: [{ doctorId: 'd1', date: '2026-10-01' }],
+      }),
+    );
+    // As the app saves it: the roster's free days are also in the schedule.
+    for (const doctorId of ['d2', 'd3', 'd4']) {
+      file.schedule.entries.push({ date: '2026-10-01', doctorId, assignment: 'Free', dayOfWeek: '' });
+    }
+    await mockFileSystemAccess(page, file);
+    await openAppAndLoadFile(page);
+    const day = page.locator('[data-day="2026-10-01"]');
+    for (const name of ['Dr. Ada', 'Dr. Bob', 'Dr. Cy', 'Dr. Dee', 'Dr. Eve']) {
+      await expect(day.getByText(name)).toBeInViewport();
+    }
+    const clipped = await day.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+    expect(clipped).toBe(false);
+  });
+
+  test('Undo skips a step a roster edit already reverted', async ({ page }) => {
+    await mockFileSystemAccess(page, JSON.parse(octoberFile()));
+    await openAppAndLoadFile(page);
+    const undo = page.getByRole('button', { name: 'Undo' });
+    const oct5 = page.locator('[data-day="2026-10-05"]');
+
+    // 1. A calendar edit: Dr. Cy on the 5th.
+    await page.getByRole('button', { name: /^Assign a doctor on Monday, October 5th/ }).click();
+    await page.getByRole('option', { name: 'Dr. Cy' }).click();
+    await expect(oct5.getByText('Dr. Cy')).toHaveCount(1);
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+
+    // 2. A free day marked on the calendar...
+    await page.getByRole('button', { name: /^Free days on Friday, October 2nd/ }).click();
+    await page.getByRole('option', { name: 'Dr. Bob' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+
+    // ...and taken back on the Roster tab.
+    await navButton(page, 'Roster').click();
+    await page.getByRole('group', { name: 'Dr. Bob' }).getByRole('button', { name: 'Free dates' }).click();
+    await page.getByRole('gridcell', { name: '2', exact: true }).first().click();
+    await page.keyboard.press('Escape');
+    await goToTab(page, 'Calendar');
+    await expect(page.locator('[data-day="2026-10-02"]').getByText('Dr. Bob')).toHaveCount(0);
+
+    // Undoing step 2 would change nothing: one press undoes step 1.
+    await undo.click();
+    await expect(page.getByText('Change undone')).toBeVisible();
+    await expect(oct5.getByText('Dr. Cy')).toHaveCount(0);
+  });
+});
+
+test.describe('Keyboard', () => {
+  test('the filter menu closes when Tab leaves it; its options are reached with the arrows', async ({ page }) => {
+    await mockFileSystemAccess(page, JSON.parse(octoberFile()));
+    await openAppAndLoadFile(page);
+    const filter = page.getByRole('combobox', { name: 'Add filter' });
+    await filter.focus();
+    const doctorOption = page.getByRole('button', { name: 'Doctor', exact: true });
+    await expect(doctorOption).toBeVisible();
+
+    await page.keyboard.press('ArrowDown');
+    await expect(doctorOption).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Escape');
+    await expect(filter).toBeFocused();
+    await expect(doctorOption).toHaveCount(0);
+
+    await filter.blur();
+    await filter.focus();
+    await expect(doctorOption).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(doctorOption).toHaveCount(0);
+    await expect(filter).not.toBeFocused();
+  });
+
+  test('arrow keys move between days, and Remove assignment is an option of the picker', async ({ page }) => {
+    await mockFileSystemAccess(page, JSON.parse(octoberFile()));
+    await openAppAndLoadFile(page);
+
+    const ada = page.getByRole('button', { name: /^Dr\. Ada, shift on Thursday, October 1st/ });
+    await ada.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('button', { name: /^Assign a doctor on Friday, October 2nd/ })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('button', { name: /^Assign a doctor on Friday, October 9th/ })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowLeft');
+    await expect(ada).toBeFocused();
+
+    // Up from the first doctor reaches "Remove assignment", not the last doctor.
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('combobox', { name: 'Search doctors…' })).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-day="2026-10-01"]').getByText('Dr. Ada')).toHaveCount(0);
+    await expect(page.locator('[data-day="2026-10-01"]').getByText(/Dr\. (Bob|Cy)/)).toHaveCount(0);
   });
 });
 

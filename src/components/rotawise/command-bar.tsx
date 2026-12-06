@@ -5,7 +5,6 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
   DropdownMenuItem,
-  DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import {
   File,
@@ -14,7 +13,6 @@ import {
   Download,
   FileText,
   UserX,
-  MoreHorizontal,
   ChevronDown,
   FolderOpen,
   Save,
@@ -142,8 +140,7 @@ export function CommandBar({
           )}
         </Button>
 
-        {/* Desktop actions */}
-        <div className="hidden sm:flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           <Button
             size="sm"
             variant="outline"
@@ -204,40 +201,6 @@ export function CommandBar({
           </Button>
         </div>
 
-        {/* Mobile actions */}
-        <div className="sm:hidden">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="outline" title={t('page.moreActions')} aria-label={t('page.moreActions')}>
-                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              <DropdownMenuItem onClick={onUndo} disabled={!canUndo || isBusy}>
-                <Undo2 className="h-4 w-4 mr-2" aria-hidden="true" />
-                {t('nav.undo')}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onRedo} disabled={!canRedo || isBusy}>
-                <Redo2 className="h-4 w-4 mr-2" aria-hidden="true" />
-                {t('nav.redo')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={onExportWord} disabled={!hasSchedule || isBusy}>
-                <FileText className="h-4 w-4 mr-2" aria-hidden="true" />
-                {t('page.exportWord')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={onClearDoctors}
-                disabled={!hasDoctors || isBusy}
-                className="text-destructive focus:text-destructive"
-              >
-                <UserX className="h-4 w-4 mr-2" aria-hidden="true" />
-                {t('page.clearDoctorDetails.button')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
       </div>
     </header>
   );

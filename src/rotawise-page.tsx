@@ -8,7 +8,7 @@ import type { TFunction, LooseTFunction } from '@/lib/i18n';
 import { useLanguage } from '@/context/language-context';
 import { useFileSystem } from '@/context/file-system-context';
 import { useScheduleWorker } from '@/hooks/use-schedule-worker';
-import { useInfoBar, type InfoBarMessage } from '@/hooks/use-info-bar';
+import { msg, useInfoBar, type InfoBarMessage } from '@/hooks/use-info-bar';
 import { useScheduleDocument, type ScheduleDocumentOptions } from '@/hooks/use-schedule-document';
 import { useDocumentPersistence } from '@/hooks/use-document-persistence';
 import { useUndoShortcuts } from '@/hooks/use-undo-shortcuts';
@@ -71,7 +71,6 @@ function minIntervalNotices(
   entry: ScheduleEntry,
   minInterval: number,
   doctorName: string | undefined,
-  t: TFunction,
 ): Notice[] {
   if (!doctorName || (entry.assignment !== 'Work' && entry.assignment !== 'Pre-assigned')) return [];
   const { before, after } = findNearestWorkNeighbors(entries, entry.doctorId, entry.date);
@@ -82,8 +81,8 @@ function minIntervalNotices(
   return [
     {
       severity: 'warning',
-      title: t('page.toast.minIntervalWarning.title'),
-      description: t('page.toast.minIntervalWarning.description', { doctorName, interval: minInterval }),
+      title: msg('page.toast.minIntervalWarning.title'),
+      description: msg('page.toast.minIntervalWarning.description', { doctorName, interval: minInterval }),
       autoDismissMs: 5000,
     },
   ];
@@ -118,16 +117,16 @@ export default function RotawisePage() {
       for (const b of blocked) {
         addMessage({
           severity: 'warning',
-          title: t('page.toast.preAssignmentBlocked.title'),
-          description: t('page.toast.preAssignmentBlocked.description', { doctor: name(b.doctorId), date: day(b.date) }),
+          title: msg('page.toast.preAssignmentBlocked.title'),
+          description: msg('page.toast.preAssignmentBlocked.description', { doctor: name(b.doctorId), date: day(b.date) }),
           autoDismissMs: 8000,
         });
       }
       for (const r of replaced) {
         addMessage({
           severity: 'info',
-          title: t('page.toast.preAssignmentApplied.title'),
-          description: t('page.toast.preAssignmentApplied.description', {
+          title: msg('page.toast.preAssignmentApplied.title'),
+          description: msg('page.toast.preAssignmentApplied.description', {
             doctor: name(r.doctorId),
             previous: name(r.previousDoctorId),
             date: day(r.date),
@@ -201,16 +200,16 @@ export default function RotawisePage() {
   const onBrowserPersistError = useCallback(
     (err: unknown) => {
       console.error('[Page] Browser persist failed:', err);
-      addMessage({ severity: 'error', title: t('page.toast.errorPersistingState.title'), autoDismissMs: 5000 });
+      addMessage({ severity: 'error', title: msg('page.toast.errorPersistingState.title'), autoDismissMs: 5000 });
     },
-    [addMessage, t],
+    [addMessage],
   );
   const onFilePersistError = useCallback(
     (err: unknown) => {
       console.error('[Page] Auto-save failed:', err);
-      addMessage({ severity: 'error', title: t('file.saveError'), autoDismissMs: 5000 });
+      addMessage({ severity: 'error', title: msg('file.saveError'), autoDismissMs: 5000 });
     },
-    [addMessage, t],
+    [addMessage],
   );
 
   const persistence = useDocumentPersistence({
@@ -246,8 +245,8 @@ export default function RotawisePage() {
           if (!isEmptyAppFileData(copy.data)) {
             addMessage({
               severity: 'success',
-              title: t('page.toast.stateRestored.title'),
-              description: t('page.toast.stateRestored.description'),
+              title: msg('page.toast.stateRestored.title'),
+              description: msg('page.toast.stateRestored.description'),
               autoDismissMs: 3000,
             });
           }
@@ -256,8 +255,8 @@ export default function RotawisePage() {
         console.error('[Page] Restore failed:', err);
         addMessage({
           severity: 'error',
-          title: t('page.toast.errorRestoringState.title'),
-          description: t('page.toast.errorRestoringState.description'),
+          title: msg('page.toast.errorRestoringState.title'),
+          description: msg('page.toast.errorRestoringState.description'),
           autoDismissMs: 5000,
         });
       } finally {
@@ -276,7 +275,7 @@ export default function RotawisePage() {
     if (launchQueueData) {
       hydrateFromFileData(launchQueueData);
       clearLaunchQueueData();
-      addMessage({ severity: 'success', title: t('file.opened'), autoDismissMs: 3000 });
+      addMessage({ severity: 'success', title: msg('file.opened'), autoDismissMs: 3000 });
     } else if (launchError) {
       addMessage({ severity: 'error', title: fileErrorText(launchError, t), autoDismissMs: 6000 });
       clearLaunchQueueData();
@@ -296,7 +295,7 @@ export default function RotawisePage() {
       const result = await openFile();
       if (!result) return;
       hydrateFromFileData(result.data);
-      addMessage({ severity: 'success', title: t('file.opened'), autoDismissMs: 3000 });
+      addMessage({ severity: 'success', title: msg('file.opened'), autoDismissMs: 3000 });
     } catch (err) {
       addMessage({ severity: 'error', title: fileErrorText(err, t), autoDismissMs: 6000 });
     } finally {
@@ -319,7 +318,7 @@ export default function RotawisePage() {
       try {
         await clearBinding();
         hydrateFromFileData(data);
-        addMessage({ severity: 'success', title: t('file.opened'), autoDismissMs: 3000 });
+        addMessage({ severity: 'success', title: msg('file.opened'), autoDismissMs: 3000 });
       } finally {
         persistence.resume();
       }
@@ -372,15 +371,15 @@ export default function RotawisePage() {
         autoDismissMs: 3000,
       });
     } catch {
-      addMessage({ severity: 'error', title: t('file.createError'), autoDismissMs: 5000 });
+      addMessage({ severity: 'error', title: msg('file.createError'), autoDismissMs: 5000 });
     }
   }, [saveAsFile, fileData, addMessage, t]);
 
   const handleReactivateAutoSave = useCallback(async () => {
     if (await persistence.reactivate()) {
-      addMessage({ severity: 'success', title: t('file.autoSaveResumed'), autoDismissMs: 3000 });
+      addMessage({ severity: 'success', title: msg('file.autoSaveResumed'), autoDismissMs: 3000 });
     }
-  }, [persistence, addMessage, t]);
+  }, [persistence, addMessage]);
 
   // -------------------------------------------------------------- generate
 
@@ -395,7 +394,7 @@ export default function RotawisePage() {
       // The previous schedule, if any, is left untouched.
       addMessage({
         severity: 'error',
-        title: t('page.toast.errorGenerating.title'),
+        title: msg('page.toast.errorGenerating.title'),
         description: result.error,
         autoDismissMs: 6000,
       });
@@ -410,16 +409,32 @@ export default function RotawisePage() {
     setActiveTab('calendar');
     addMessage({
       severity: 'success',
-      title: t('page.toast.scheduleGenerated.title'),
-      description: t('page.toast.scheduleGenerated.description'),
+      title: msg('page.toast.scheduleGenerated.title'),
+      description: msg('page.toast.scheduleGenerated.description'),
       autoDismissMs: 3000,
     });
   };
 
   const validationToastRef = useRef<string | null>(null);
 
+  // The roster form is lazy-loaded: a click on Generar that comes before it is
+  // ready waits for it instead of being lost.
+  const pendingGenerateRef = useRef<boolean | null>(null);
+  const runGenerateRef = useRef<(keepFixed: boolean) => void>(() => {});
+  const setFormRef = useCallback((form: UseFormReturn<ScheduleFormValues> | null) => {
+    formRef.current = form;
+    if (form && pendingGenerateRef.current !== null) {
+      const keepFixed = pendingGenerateRef.current;
+      pendingGenerateRef.current = null;
+      window.setTimeout(() => runGenerateRef.current(keepFixed), 0);
+    }
+  }, []);
+
   const runGenerate = (keepFixed: boolean) => {
-    if (!formRef.current) return;
+    if (!formRef.current) {
+      pendingGenerateRef.current = keepFixed;
+      return;
+    }
     if (validationToastRef.current) dismissMessage(validationToastRef.current);
     validationToastRef.current = null;
     void formRef.current.handleSubmit(
@@ -429,7 +444,7 @@ export default function RotawisePage() {
         setActiveTab('config');
         validationToastRef.current = addMessage({
           severity: 'error',
-          title: t('validation.fixErrors'),
+          title: msg('validation.fixErrors'),
           autoDismissMs: 5000,
         });
         // Bring the first offending field into view once the form tab is shown.
@@ -443,6 +458,8 @@ export default function RotawisePage() {
       },
     )();
   };
+
+  runGenerateRef.current = runGenerate;
 
   const handleGenerateClick = () => {
     if (schedule?.entries.some((e) => e.isFixed)) setShowRegenerateDialog(true);
@@ -461,10 +478,10 @@ export default function RotawisePage() {
       const minInterval = current.minIntervalBetweenWorkDays ?? docRef.current.currentMinInterval;
       commitSchedule(updated);
       [entry1, entry2]
-        .flatMap((e) => minIntervalNotices(updated.entries, e, minInterval, doctorName(e.doctorId), t))
+        .flatMap((e) => minIntervalNotices(updated.entries, e, minInterval, doctorName(e.doctorId)))
         .forEach(addMessage);
     },
-    [docRef, commitSchedule, doctorName, addMessage, t],
+    [docRef, commitSchedule, doctorName, addMessage],
   );
 
   const handleUpdateScheduleEntry = useCallback(
@@ -474,22 +491,22 @@ export default function RotawisePage() {
       const updated = applyUpdateScheduleEntry(current, updatedEntry, oldDate);
       const minInterval = current.minIntervalBetweenWorkDays ?? docRef.current.currentMinInterval;
       const doctor = doctors.find((d) => d.id === updatedEntry.doctorId);
-      const notices = minIntervalNotices(updated.entries, updatedEntry, minInterval, doctor?.name, t);
+      const notices = minIntervalNotices(updated.entries, updatedEntry, minInterval, doctor?.name);
 
       if (doctor && updatedEntry.assignment === 'Work') {
         if (doctor.freeDates.some((d) => isSameDay(d, updatedEntry.date))) {
           notices.push({
             severity: 'error',
-            title: t('page.toast.scheduleWarning.title'),
-            description: t('page.toast.scheduleWarning.description', { doctorName: doctor.name }),
+            title: msg('page.toast.scheduleWarning.title'),
+            description: msg('page.toast.scheduleWarning.description', { doctorName: doctor.name }),
             autoDismissMs: 5000,
           });
         }
         if (doctor.excludedDates.some((d) => isSameDay(d, updatedEntry.date))) {
           notices.push({
             severity: 'warning',
-            title: t('page.toast.scheduleWarning.title'),
-            description: t('page.toast.excludedDayWarning.description', { doctorName: doctor.name }),
+            title: msg('page.toast.scheduleWarning.title'),
+            description: msg('page.toast.excludedDayWarning.description', { doctorName: doctor.name }),
             autoDismissMs: 5000,
           });
         }
@@ -498,7 +515,7 @@ export default function RotawisePage() {
       commitSchedule(updated);
       notices.forEach(addMessage);
     },
-    [docRef, commitSchedule, doctors, addMessage, t],
+    [docRef, commitSchedule, doctors, addMessage],
   );
 
   const handleToggleMonthFixed = useCallback(
@@ -566,8 +583,8 @@ export default function RotawisePage() {
     commitWithForm(current, { ...form, numberOfDoctors: 0, doctors: [] });
     addMessage({
       severity: 'success',
-      title: t('page.toast.clearedDoctorItems.title'),
-      description: t('page.toast.clearedDoctorItems.description'),
+      title: msg('page.toast.clearedDoctorItems.title'),
+      description: msg('page.toast.clearedDoctorItems.description'),
       autoDismissMs: 3000,
     });
     setShowClearDoctorDetailsDialog(false);
@@ -579,13 +596,13 @@ export default function RotawisePage() {
 
   const handleUndo = useCallback(() => {
     if (isBusy || !undo()) return;
-    addMessage({ severity: 'info', title: t('page.toast.undone'), autoDismissMs: 2000 });
-  }, [isBusy, undo, addMessage, t]);
+    addMessage({ severity: 'info', title: msg('page.toast.undone'), autoDismissMs: 2000 });
+  }, [isBusy, undo, addMessage]);
 
   const handleRedo = useCallback(() => {
     if (isBusy || !redo()) return;
-    addMessage({ severity: 'info', title: t('page.toast.redone'), autoDismissMs: 2000 });
-  }, [isBusy, redo, addMessage, t]);
+    addMessage({ severity: 'info', title: msg('page.toast.redone'), autoDismissMs: 2000 });
+  }, [isBusy, redo, addMessage]);
 
   useUndoShortcuts(handleUndo, handleRedo, isHydrated);
 
@@ -595,8 +612,8 @@ export default function RotawisePage() {
     if (!schedule || !doctors.length) {
       addMessage({
         severity: 'error',
-        title: t('page.toast.noScheduleToExport.title'),
-        description: t('page.toast.noScheduleToExport.description'),
+        title: msg('page.toast.noScheduleToExport.title'),
+        description: msg('page.toast.noScheduleToExport.description'),
         autoDismissMs: 4000,
       });
       return;
@@ -615,7 +632,7 @@ export default function RotawisePage() {
     } catch (err) {
       addMessage({
         severity: 'error',
-        title: t('page.toast.errorSavingWord.title'),
+        title: msg('page.toast.errorSavingWord.title'),
         description: (err as Error).message,
         autoDismissMs: 5000,
       });
@@ -688,7 +705,7 @@ export default function RotawisePage() {
               <Suspense fallback={<Spinner />}>
                 <DataInputForm
                   key={formSeed.key}
-                  ref={formRef}
+                  ref={setFormRef}
                   initialValues={formSeed.values}
                   onValuesChange={setFormValues}
                 />

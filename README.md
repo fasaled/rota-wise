@@ -12,10 +12,6 @@ browser.
 
 ![Calendar view](public/screenshots/desktop.png)
 
-<p align="center">
-  <img src="public/screenshots/mobile.png" alt="Rota-Wise on a narrow viewport" width="280" />
-</p>
-
 > **Not a medical device.** Generated schedules are a planning aid. Always
 > review warnings, uncovered days, and departmental rules before publishing a
 > rota. Do not commit real staff rosters to git.

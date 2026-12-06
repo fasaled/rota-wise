@@ -1,5 +1,5 @@
 /**
- * Regenerates public/screenshots/{desktop,mobile}.png from a synthetic June
+ * Regenerates public/screenshots/desktop.png from a synthetic June
  * 2026 rota (no real names). Requires the Vite dev server on :5173.
  *
  *   bun run dev
@@ -106,20 +106,8 @@ async function main() {
   await desktopPage.screenshot({ path: path.join(OUT, 'desktop.png') });
   await desktop.close();
 
-  const mobile = await browser.newContext({
-    viewport: { width: 540, height: 960 },
-    deviceScaleFactor: 1,
-    colorScheme: 'light',
-    isMobile: true,
-    hasTouch: true,
-  });
-  const mobilePage = await mobile.newPage();
-  await loadCalendar(mobilePage);
-  await mobilePage.screenshot({ path: path.join(OUT, 'mobile.png') });
-  await mobile.close();
-
   await browser.close();
-  console.log('Wrote', path.join(OUT, 'desktop.png'), 'and', path.join(OUT, 'mobile.png'));
+  console.log('Wrote', path.join(OUT, 'desktop.png'));
 }
 
 await main();

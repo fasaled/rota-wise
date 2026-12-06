@@ -22,7 +22,6 @@ import { computeUnitCoverageForDate, isDateInArray } from '@/lib/schedule-covera
 import { toDateKey } from '@/lib/dates';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/context/language-context';
-import { useMediaQuery } from '@/hooks/use-media-query';
 import type { InfoBarMessage } from '@/hooks/use-info-bar';
 import { CalendarFilterBar, type ActiveFilter } from './calendar-filter-bar';
 import { assignmentFor, CHIP_CLASS, COVERAGE_DOT_CLASS, isWorkLike } from './calendar/chips';
@@ -49,6 +48,33 @@ interface ScheduleCalendarViewProps {
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/**
+ * Arrow keys move the focus to the same control (shift, lock, free days) of the
+ * day to the left / right / above / below, so the keyboard does not have to Tab
+ * through every day of the month. Days with nothing to focus are skipped.
+ */
+function moveBetweenDays(e: React.KeyboardEvent<HTMLDivElement>) {
+  const step = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 } as Record<string, number>)[e.key];
+  if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const target = e.target as HTMLElement;
+  // Popovers are portaled: their keys reach this handler through React, not the DOM.
+  if (!e.currentTarget.contains(target)) return;
+  const cell = target.closest<HTMLElement>('[data-day]');
+  if (!cell) return;
+  const slot = target.closest<HTMLElement>('[data-slot]')?.dataset.slot;
+  const cells = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[data-day]'));
+  for (let i = cells.indexOf(cell) + step; i >= 0 && i < cells.length; i += step) {
+    const next =
+      (slot && cells[i].querySelector<HTMLElement>(`[data-slot="${slot}"]`)) ||
+      cells[i].querySelector<HTMLElement>('[data-slot]');
+    if (next) {
+      e.preventDefault();
+      next.focus();
+      return;
+    }
+  }
+}
+
 export default function ScheduleCalendarView({
   schedule,
   doctors,
@@ -66,7 +92,6 @@ export default function ScheduleCalendarView({
   onFiltersChange,
 }: ScheduleCalendarViewProps) {
   const { t, currentDateFnsLocale } = useLanguage();
-  const isPhone = useMediaQuery('(max-width: 639px)');
 
   // The visible month follows the schedule: a new period jumps to its first month.
   const [monthState, setMonthState] = useState(() => ({
@@ -238,7 +263,6 @@ export default function ScheduleCalendarView({
     onToggleFreeDay,
   };
 
-  const agendaDays = days.filter((d) => d.inMonth && d.inRange);
   const draggedName = dnd.draggedEntry
     ? (doctorMap.get(dnd.draggedEntry.doctorId)?.name ?? t('calendar.removedDoctor'))
     : '';
@@ -282,17 +306,6 @@ export default function ScheduleCalendarView({
       </CardHeader>
 
       <CardContent className="p-2 sm:p-4">
-        {isPhone ? (
-          agendaDays.length > 0 ? (
-            <ul className="space-y-1.5" aria-label={monthLabel}>
-              {agendaDays.map((day) => (
-                <DayCell key={day.key} day={day} variant="agenda" {...cellProps} />
-              ))}
-            </ul>
-          ) : (
-            <p className="py-10 text-center text-sm text-muted-foreground">{t('calendar.monthOutsidePeriod')}</p>
-          )
-        ) : (
           <DndContext
             sensors={dnd.sensors}
             collisionDetection={pointerWithin}
@@ -311,9 +324,9 @@ export default function ScheduleCalendarView({
                     </div>
                   ))}
                 </div>
-                <div className="grid grid-cols-7 gap-1.5">
+                <div className="grid grid-cols-7 gap-1.5" onKeyDown={moveBetweenDays}>
                   {days.map((day) => (
-                    <DayCell key={day.key} day={day} variant="grid" {...cellProps} />
+                    <DayCell key={day.key} day={day} {...cellProps} />
                   ))}
                 </div>
               </div>
@@ -332,7 +345,6 @@ export default function ScheduleCalendarView({
               ) : null}
             </DragOverlay>
           </DndContext>
-        )}
 
         <ul className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3 text-xs" aria-label={t('calendar.legend.label')}>
           <li className={cn('inline-flex items-center gap-1.5 rounded-md px-2 py-1', CHIP_CLASS.Work)}>

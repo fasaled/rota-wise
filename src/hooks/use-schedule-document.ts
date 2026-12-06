@@ -25,6 +25,9 @@ interface Snapshot {
   roster?: DoctorFormFieldInput[];
 }
 
+/** What the user sees of a document, to tell whether two states differ. */
+const fingerprint = (d: DocumentState) => JSON.stringify([d.schedule, d.currentMinInterval, d.formValues]);
+
 export interface ScheduleDocumentOptions {
   /** Told what a roster edit did to the schedule, so the UI can say it. */
   onRosterSync?: (result: Omit<RosterSyncResult, 'schedule'>, roster: DoctorFormFieldInput[]) => void;
@@ -125,27 +128,31 @@ export function useScheduleDocument({ onRosterSync }: ScheduleDocumentOptions = 
   const travel = useCallback(
     (step: typeof historyUndo): boolean => {
       const cur = docRef.current;
-      const restored = step((target) => ({
-        schedule: cur.schedule,
-        currentMinInterval: cur.currentMinInterval,
-        formValues: target.formValues ? cur.formValues : undefined,
-        roster: cur.formValues.doctors,
-      }));
-      if (!restored) return false;
-      const formValues = restored.formValues ?? cur.formValues;
-      // The restored schedule may predate roster edits (they are not in
-      // history): replay what changed in the roster since it was taken.
-      const now = formValues.doctors ?? [];
-      const then = restored.formValues?.doctors ?? restored.roster ?? now;
-      apply(
-        {
+      const shown = fingerprint(cur);
+      // A step whose effect a later roster edit already undid would change
+      // nothing on screen: skip it and take the next one.
+      for (;;) {
+        const restored = step((target) => ({
+          schedule: cur.schedule,
+          currentMinInterval: cur.currentMinInterval,
+          formValues: target.formValues ? cur.formValues : undefined,
+          roster: cur.formValues.doctors,
+        }));
+        if (!restored) return false;
+        const formValues = restored.formValues ?? cur.formValues;
+        // The restored schedule may predate roster edits (they are not in
+        // history): replay what changed in the roster since it was taken.
+        const now = formValues.doctors ?? [];
+        const then = restored.formValues?.doctors ?? restored.roster ?? now;
+        const next: DocumentState = {
           schedule: restored.schedule && applyRosterToSchedule(restored.schedule, then, now).schedule,
           currentMinInterval: restored.currentMinInterval,
           formValues,
-        },
-        Boolean(restored.formValues),
-      );
-      return true;
+        };
+        if (fingerprint(next) === shown) continue;
+        apply(next, Boolean(restored.formValues));
+        return true;
+      }
     },
     [apply],
   );

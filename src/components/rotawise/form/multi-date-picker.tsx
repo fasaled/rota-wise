@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { CalendarIcon } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/context/language-context';
+import { useDayPickerLabels } from './day-picker-labels';
 
 const TONE_CLASS = {
   neutral: '',
@@ -45,13 +46,18 @@ export function MultiDatePicker({
   emptyLabel,
   selectedLabel,
 }: MultiDatePickerProps) {
-  const { currentDateFnsLocale } = useLanguage();
+  const { t, currentDateFnsLocale } = useLanguage();
+  const labels = useDayPickerLabels();
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<Date | null>(null);
   const selected = value ?? [];
 
   const outOfRange = (date: Date) =>
     (min !== undefined && isBefore(date, startOfDay(min))) || (max !== undefined && isAfter(date, startOfDay(max)));
+  // Dates left from an earlier period: they have no effect and the calendar
+  // cannot show them, so they are counted apart and can be removed.
+  const inPeriod = selected.filter((d) => !outOfRange(d));
+  const outside = selected.length - inPeriod.length;
 
   const handleSelect = (next: Date[] | undefined, clicked: Date, shiftKey: boolean) => {
     if (shiftKey && anchor) {
@@ -83,13 +89,25 @@ export function MultiDatePicker({
           className={cn(
             'mt-1 w-full justify-start text-left font-normal',
             TONE_CLASS[tone],
-            selected.length ? TONE_SELECTED_CLASS[tone] : 'text-muted-foreground',
+            inPeriod.length ? TONE_SELECTED_CLASS[tone] : 'text-muted-foreground',
           )}
         >
           <CalendarIcon className="mr-2 h-4 w-4 shrink-0" aria-hidden="true" />
-          {selected.length ? selectedLabel(selected.length) : emptyLabel}
+          {inPeriod.length ? selectedLabel(inPeriod.length) : emptyLabel}
         </Button>
       </PopoverTrigger>
+      {outside > 0 && (
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+          {t('form.datesOutsidePeriod', { count: outside })}
+          <button
+            type="button"
+            onClick={() => onChange(inPeriod)}
+            className="rounded-sm font-medium text-primary underline-offset-2 hover:underline"
+          >
+            {t('form.datesOutsidePeriod.remove')}
+          </button>
+        </p>
+      )}
       <PopoverContent className="w-auto p-0">
         <Calendar
           mode="multiple"
@@ -97,7 +115,8 @@ export function MultiDatePicker({
           onSelect={(days, day, _modifiers, event) => handleSelect(days, day, event.shiftKey)}
           locale={currentDateFnsLocale}
           disabled={outOfRange}
-          defaultMonth={selected[0] ?? min}
+          defaultMonth={inPeriod[0] ?? min}
+          labels={labels}
           fromDate={min}
           toDate={max}
           initialFocus

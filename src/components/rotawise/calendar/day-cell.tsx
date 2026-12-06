@@ -37,7 +37,6 @@ export interface DayModel {
 
 export interface DayCellProps {
   day: DayModel;
-  variant: 'grid' | 'agenda';
   doctors: DoctorProfile[];
   doctorMap: Map<string, DoctorProfile>;
   /** Every shift date of each doctor, for the eligibility rules. */
@@ -52,6 +51,7 @@ export interface DayCellProps {
 }
 
 const PICKER_CLASS = 'w-60 p-0';
+const CLEAR_ID = '__clear__';
 
 function DoctorPicker({
   day,
@@ -91,37 +91,30 @@ function DoctorPicker({
     };
   });
 
+  // "Remove the shift" is the first option, reached with the arrows like the doctors.
+  const clearItem: PickerItem | null = day.work
+    ? { id: CLEAR_ID, label: t('calendar.daySelector.clear'), icon: X, destructive: true }
+    : null;
+
   return (
     <PickerList
       label={t('calendar.daySelector.placeholder')}
-      items={items}
-      onPick={onPick}
+      items={clearItem ? [clearItem, ...items] : items}
+      onPick={(id) => (id === CLEAR_ID ? onClear() : onPick(id))}
       searchPlaceholder={t('calendar.daySelector.searchPlaceholder')}
       emptyText={t('calendar.daySelector.noResults')}
-      header={
-        day.work ? (
-          <button
-            type="button"
-            onClick={onClear}
-            className="flex w-full items-center gap-2 border-b px-2.5 py-1.5 text-sm text-destructive hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            {t('calendar.daySelector.clear')}
-          </button>
-        ) : null
-      }
     />
   );
 }
 
 /** The day's shift: a chip that opens the doctor picker and can be dragged. */
 function WorkSlot(props: DayCellProps & { dateLabel: string }) {
-  const { day, doctorMap, canDrag, variant, onSelectDoctor, onClearDay, dateLabel } = props;
+  const { day, doctorMap, canDrag, onSelectDoctor, onClearDay, dateLabel } = props;
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const entry = day.work;
   // Every shift can be changed by hand, pinned or pre-assigned included.
-  const draggable = !!entry && canDrag && variant === 'grid';
+  const draggable = !!entry && canDrag;
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `shift-${day.key}`,
@@ -148,6 +141,7 @@ function WorkSlot(props: DayCellProps & { dateLabel: string }) {
           <button
             type="button"
             ref={setNodeRef}
+            data-slot="shift"
             {...(draggable ? listeners : {})}
             {...(draggable ? { 'aria-roledescription': attributes['aria-roledescription'] } : {})}
             aria-label={t('calendar.shift.change', { doctor: name, date: dateLabel })}
@@ -165,6 +159,7 @@ function WorkSlot(props: DayCellProps & { dateLabel: string }) {
         ) : (
           <button
             type="button"
+            data-slot="shift"
             aria-label={t('calendar.shift.assign', { date: dateLabel })}
             className={cn(
               CHIP_BASE,
@@ -218,6 +213,7 @@ function FreeDaySlot({ day, doctors, doctorMap, onToggleFreeDay, dateLabel }: Da
       <PopoverTrigger asChild>
         <button
           type="button"
+          data-slot="free"
           aria-label={t('calendar.freeDay.edit', { date: dateLabel })}
           className={cn(
             'block w-full cursor-pointer space-y-0.5 rounded-sm text-left',
@@ -263,6 +259,7 @@ function LockToggle({
   return (
     <button
       type="button"
+      data-slot="lock"
       aria-pressed={fixed}
       aria-label={label}
       title={label}
@@ -278,11 +275,11 @@ function LockToggle({
 }
 
 function DayCellImpl(props: DayCellProps) {
-  const { day, variant, onToggleEntryFixed } = props;
+  const { day, onToggleEntryFixed } = props;
   const { t, currentDateFnsLocale } = useLanguage();
   const { setNodeRef, isOver } = useDroppable({
     id: `day-${day.key}`,
-    disabled: !day.inRange || variant === 'agenda',
+    disabled: !day.inRange,
     data: { date: day.date },
   });
 
@@ -299,7 +296,7 @@ function DayCellImpl(props: DayCellProps) {
     <>
       {!day.isHoliday && <CoverageDots coverage={day.coverage} />}
       <WorkSlot {...props} dateLabel={dateLabel} />
-      <div className={cn('mt-1 space-y-0.5', variant === 'grid' && 'min-h-0 flex-1 overflow-y-auto')}>
+      <div className="mt-1 space-y-0.5">
         <FreeDaySlot {...props} dateLabel={dateLabel} />
         {day.excluded.map((doctor) => (
           <div
@@ -315,43 +312,12 @@ function DayCellImpl(props: DayCellProps) {
     </>
   );
 
-  if (variant === 'agenda') {
-    return (
-      <li
-        className={cn(
-          'group flex gap-3 rounded-md border p-2',
-          day.isWeekend || day.isHoliday ? 'bg-muted/40' : 'bg-card',
-          day.isToday && 'border-primary/50 ring-1 ring-primary/30',
-        )}
-      >
-        <div className="flex w-11 shrink-0 flex-col items-center gap-0.5 pt-0.5">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            {format(day.date, 'EEE', { locale: currentDateFnsLocale }).replace(/\.$/, '')}
-          </span>
-          <time
-            dateTime={day.key}
-            className={cn(
-              'flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold',
-              day.isToday && 'bg-primary text-primary-foreground',
-            )}
-          >
-            {format(day.date, 'd')}
-          </time>
-          <span className="flex items-center gap-1">
-            {holidayMark}
-            {showLock && <LockToggle entry={day.work!} dateLabel={dateLabel} onToggle={onToggleEntryFixed} />}
-          </span>
-        </div>
-        <div className="min-w-0 flex-1">{body}</div>
-      </li>
-    );
-  }
-
   return (
     <div
       ref={setNodeRef}
+      data-day={day.key}
       className={cn(
-        'group flex h-28 flex-col overflow-hidden rounded-md border p-1.5 md:h-32 lg:h-36',
+        'group flex min-h-28 min-w-0 flex-col rounded-md border p-1.5 md:min-h-32 lg:min-h-36',
         !day.inRange
           ? 'border-dashed bg-muted/20 text-muted-foreground/50'
           : day.isWeekend || day.isHoliday

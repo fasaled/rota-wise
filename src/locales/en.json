@@ -280,5 +280,9 @@
   "page.toast.preAssignmentApplied.description": "{doctor} now has the shift on {date}, which was {previous}'s.",
   "warnings.preAssignmentBlocked": "{doctor} is pre-assigned on {date} in the roster, but it is not applied: it would put them on call two days in a row.",
   "warnings.preAssignmentOverridden": "{doctor} is pre-assigned on {date} in the roster, but the calendar gives that shift to {other}. Generating again gives it back to {doctor} unless the day is pinned.",
-  "warnings.preAssignmentUncovered": "{doctor} is pre-assigned on {date} in the roster, but that day has no shift in the calendar."
+  "warnings.preAssignmentUncovered": "{doctor} is pre-assigned on {date} in the roster, but that day has no shift in the calendar.",
+  "calendar.nav.previousMonth": "Previous month",
+  "calendar.nav.nextMonth": "Next month",
+  "form.datesOutsidePeriod": "{count} more outside the period (no effect)",
+  "form.datesOutsidePeriod.remove": "Remove them"
 }

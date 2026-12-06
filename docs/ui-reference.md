@@ -11,8 +11,9 @@ Two-column shell (`app-shell`): a narrow left sidebar and a scrollable main
 body. No page footer. The page has one visually hidden `<h1>`; each tab's
 sections use `<h2>`.
 
-Under 640 px the sidebar becomes a bottom navigation bar (respecting the
-device safe area) and the calendar switches to an agenda list (section 6.2).
+There is one layout, the desktop one. Phones and tablets get the same screen
+zoomed out (`<meta name="viewport" content="width=1280">`); there is no phone
+layout.
 
 The shell is visible after a short hydration spinner. An empty roster is shown
 unless a previous IndexedDB working copy (or a PWA `launchQueue` file) is
@@ -34,9 +35,7 @@ Fixed-width column. Three bands, top to bottom:
 | Monthly summary | `monthly` | No schedule or 0 entries |
 
 **Bottom** — language selector (EN / ES), theme toggle (light / dark / system),
-and a “Source code” link (AGPL corresponding-source offer). On phones this band
-is hidden and the same three controls live in a **More** menu at the end of
-the bottom bar.
+and a “Source code” link (AGPL corresponding-source offer).
 
 The active tab carries `aria-current="page"`.
 
@@ -58,7 +57,7 @@ The active tab carries `aria-current="page"`.
 **File menu** (command bar, left): New schedule, Open, Save to file / Save as.
 
 - **New schedule** — confirm, then clear roster, calendar, undo history, IndexedDB copy, and unbind any handle (disk file is not deleted).
-- **Open** — File System Access picker when available, otherwise `<input type="file">`. Confirms if the current copy is not empty. A `.rw` file can also be **dropped** anywhere on the window (same confirmation).
+- **Open** — File System Access picker when available, otherwise `<input type="file">`. Confirms if the current copy is not empty. Opening binds the file but does not write to it: it is written on the first change. A `.rw` file can also be **dropped** anywhere on the window (same confirmation).
 - A file that is not valid (not JSON, not a Rotawise file, written by a newer version, or with unreadable data) is rejected with a specific message and the current roster is left untouched.
 - **Save to file** — Chromium: save picker, bind handle, later edits auto-save. Other browsers: download `.rw`, stay in browser-only mode.
 
@@ -79,7 +78,7 @@ Right, all `size="sm"`. Busy state (generating or exporting) disables actions.
 | Button | Enabled when | Action |
 |---|---|---|
 | Generate | At least one named doctor, not busy | Validates the roster form. If something is missing, switches to Roster, scrolls to the first field with an error and shows a toast. Otherwise runs the worker; if pinned entries exist, asks Keep pinned / From scratch. This is the only Generate button. |
-| Undo | History non-empty, not busy | Restores the previous snapshot. Also `Ctrl/Cmd+Z`. Roster edits are not in history: free days and pre-assigned dates changed on the Roster tab since that snapshot are applied again to the restored calendar. |
+| Undo | History non-empty, not busy | Restores the previous snapshot. Also `Ctrl/Cmd+Z`. Roster edits are not in history: free days and pre-assigned dates changed on the Roster tab since that snapshot are applied again to the restored calendar. A step that would change nothing on screen (a later roster edit already reverted it) is skipped. |
 | Redo | Something was undone, not busy | Re-applies it. Also `Ctrl/Cmd+Shift+Z` or `Ctrl+Y`. |
 | Export | A schedule exists | Menu → “Export as Word”: lazy-imports `export-word.ts`, downloads `.docx`. |
 | Clear doctors | Doctors exist | Confirmation, then empties the doctor list (undoable). |
@@ -122,7 +121,7 @@ plus coverage warnings (`warnings.postCallUncovered`).
 
 | Field | Control | Default | Validation |
 |---|---|---|---|
-| Start / end dates | Popover calendar (range) | — | Required; end ≥ start |
+| Start / end dates | Popover calendar (range, two months) | — | Required; end ≥ start. With a period already set, the first click starts a new one (it does not stretch the old one) |
 | Min interval | number | 1 | 0–30 |
 | Monthly shift limit | number | empty | 0–31, optional |
 | Strict limit | checkbox | off | When on, the generator never exceeds the monthly limit, even if a day stays unassigned |
@@ -159,7 +158,9 @@ and fields used normally. Each card:
 - Unit select (`No unit` = free agent).
 - Free dates / Pre-assigned dates / Excluded dates — buttons opening a
   multi-select calendar limited to `[startDate, endDate]`. Shift+click selects
-  a range.
+  a range. The button counts the dates inside the period; dates left from an
+  earlier period have no effect and are shown apart (“N more outside the
+  period”) with a button to remove them.
 - Optional cover-assignment rows: destination unit + date range.
 
 “Add doctor” appends a card. Validation messages appear under the field they
@@ -201,7 +202,9 @@ After a successful generate: history snapshot, navigate to Calendar, persist
 Title “Generated schedule”. Controls:
 
 - Filter bar (`CalendarFilterBar`) — additive filters by doctor and/or
-  assignment type (Work, Free, Pre-assigned, Excluded).
+  assignment type (Work, Free, Pre-assigned, Excluded). Its menu opens on
+  focus, its options are reached with ↓ / ↑ (not Tab), Escape closes it and
+  leaving the field (Tab or a click elsewhere) closes it too.
 - Previous / next month.
 - Fix / Unfix month — pins or unpins all Work and Pre-assigned entries in the
   visible month. Vacations/free days and Off are unchanged.
@@ -212,10 +215,6 @@ Seven columns, locale-abbreviated weekday headers. Weekend and holiday cells
 use distinct styling; holidays show a flag marker + tooltip. Days outside the
 schedule period are read-only.
 
-**Phones (under 640 px):** the month is an agenda — one row per day of the
-period with the weekday, the day number and the same chips and pickers. Drag
-and drop is off there; shifts are changed through the pickers.
-
 Each cell:
 
 - Day number (today = primary badge).
@@ -224,6 +223,15 @@ Each cell:
   colour alone.
 - Assignment chips. `Off` / `system` entries are not rendered.
 - Empty cells are click targets to assign a doctor.
+- A cell grows with its entries: a day with a shift, several free days and an
+  exclusion shows all of them, never a clipped list.
+
+**Keyboard.** Tab reaches each day's lock, shift and free-days controls in
+order. The arrow keys jump to the same control of the day to the left /
+right / above / below (days with nothing to focus are skipped). In the doctor
+picker the first option is **Remove assignment** (when the day has a shift):
+↑ from the first doctor reaches it; it is never the option Enter picks right
+after opening.
 
 ### 6.3 Chips
 
@@ -241,7 +249,9 @@ Every shift can be changed by hand: Work, Pre-assigned and pinned alike.
 Changing a pre-assigned day only changes the schedule; the doctor's
 pre-assigned dates in the roster stay as they are (the chip turns blue unless
 the new doctor is the one pre-assigned that day). A pinned shift keeps its pin
-when its doctor changes.
+when its doctor changes. **Remove assignment** works on any shift, pre-assigned
+ones included (the roster keeps the pre-assignment and the warnings panel says
+the day has no shift).
 
 ### 6.4 Drag and drop
 
@@ -303,9 +313,12 @@ totals row. Same date-range filter as weekly.
 
 ## 9. Notifications (`InfoBarList`)
 
-Fixed bottom-right stack (above the navigation bar on phones). Errors are
+Fixed bottom-right stack. Errors are
 announced as alerts, everything else as polite status messages. Severities: success (emerald), warning (amber),
 error (red), info (blue). Optional auto-dismiss.
+
+Toast texts are translation keys resolved when drawn, so a toast on screen
+follows a language switch.
 
 Used for generate/load/save, drag results, interval warnings on manual edits,
 and blocked actions.

@@ -201,8 +201,10 @@ test.describe('unitId round-trip', () => {
     await mockFileSystemAccess(page, file);
     await openAppAndLoadFile(page);
 
-    // The app auto-saves 500ms after the form mounts. Wait for the
-    // writable shim to receive a payload that preserves every unitId.
+    // Opening alone does not write the file: make a change, then check the
+    // payload the writable shim receives still holds every unitId.
+    await page.getByText('Select doctor').first().click();
+    await page.getByRole('option', { name: 'Dr. B' }).click();
     const saved = await waitForSavedFileMatching(
       page,
       (parsed) =>
