@@ -36,7 +36,7 @@ src/
 │   ├── schedule-eligibility.ts  Per-doctor hard rules (generator + calendar picker)
 │   ├── schedule-coverage.ts     Post-call, alliances, availability
 │   ├── schedule-analyze.ts      Warnings after generation / edits
-│   ├── schedule-edits.ts        Pure calendar mutations
+│   ├── schedule-edits.ts        Pure calendar mutations + roster → schedule sync
 │   ├── schedule-interval.ts     Neighbour / min-interval helpers
 │   ├── schedule-storage.ts      .rw validate / serialize / deserialize / migrate
 │   ├── schedule-warnings.ts     Warning keys → translated strings
@@ -80,7 +80,10 @@ replaces the roster: open, new, undo/redo of a change that touched the roster.
    is the optional, user-triggered holiday import (ADR 14).
 1. Hydration: PWA `launchQueue` file, else IndexedDB working copy, else empty roster.
 2. Roster tab edits flow through react-hook-form + Zod into
-   `useScheduleDocument.setFormValues` (not recorded in history).
+   `useScheduleDocument.setFormValues` (not recorded in history). Free days and
+   pre-assigned dates are also schedule entries; `syncScheduleWithRoster`
+   (`schedule-edits.ts`) applies those edits to the schedule in the same
+   update, so nothing waits for the next generation.
 3. **Generate** validates the form, then posts
    `{ formValues, existingFixedEntries, options: { attempts: 24 } }` to the worker.
 4. The worker returns `{ schedule, warnings?, seed?, error? }`. On error the

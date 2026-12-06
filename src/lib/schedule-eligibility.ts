@@ -44,3 +44,12 @@ export function getAssignmentBlockReason(
 
   return intervalBroken ? 'interval' : null;
 }
+
+/**
+ * The one rule a manual edit can never break: a doctor cannot be on call two
+ * calendar days in a row. `workDates` are the doctor's other shifts (not the
+ * one on `date`).
+ */
+export function isConsecutiveShift(date: Date, workDates: Date[]): boolean {
+  return workDates.some((d) => Math.abs(differenceInCalendarDays(date, d)) === 1);
+}

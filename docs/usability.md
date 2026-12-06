@@ -42,7 +42,7 @@ Opening a `.rw` from the OS into the installed PWA uses `launchQueue`.
 
 The algorithm is greedy and stochastic (weighted sample). Users expect to:
 
-- Move a shift (drag a non-pinned Work chip).
+- Move a shift (drag any shift chip).
 - Swap two doctors (drop onto another Work chip).
 - Pin a day or a whole month so regeneration keeps it.
 - Mark free days from the calendar as well as the form.
@@ -161,7 +161,9 @@ inline scripts.
 The calendar, the summaries, the warnings and the saved file are all computed
 from the roster form and the schedule. Renaming a doctor, changing a unit or
 removing someone is reflected everywhere at once, with no "regenerate to
-refresh" step. Removing a doctor does not silently delete their shifts: they
+refresh" step. The same goes for free days and pre-assigned dates: they are
+written into the schedule as soon as they change on the Roster tab, so the
+calendar and the saved file never wait for the next generation. Removing a doctor does not silently delete their shifts: they
 stay visible as “Removed doctor” and a warning asks for them to be reassigned.
 
 ---
@@ -178,13 +180,16 @@ never removes anything.
 
 ---
 
-## The picker only offers what the rules allow
+## Manual edits overrule the rules, except two days in a row
 
-When assigning a day by hand, doctors who cannot take it (free day, excluded
-date, adjacent shift, post-call) are listed but disabled, with the reason.
-These are the generator's own rules, so a manual edit cannot quietly create a
-roster the generator would refuse. Pre-assignments and pins remain the way to
-overrule the rules on purpose.
+Once a roster is published, people swap shifts. The calendar lets the planner
+change any day — pre-assigned, pinned, or against a free day, an excluded
+date, the interval or the monthly limit — and only warns: the picker shows the
+reason next to the doctor and the warnings panel lists what the change breaks.
+Changing a pre-assigned day never edits the roster's pre-assigned dates.
+
+The one hard rule is that nobody is on call two calendar days in a row: those
+doctors are disabled in the picker and such drops are refused.
 
 ---
 

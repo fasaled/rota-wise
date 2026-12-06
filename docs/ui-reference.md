@@ -170,6 +170,19 @@ and warnings follow the form immediately. Shifts of a removed doctor stay on
 the calendar as “Removed doctor” until they are reassigned or the schedule is
 regenerated.
 
+Free days and pre-assigned dates are also entries of the schedule, so editing
+them updates the schedule (and the saved file) at once, without generating:
+
+- Free dates: the schedule's free days of each doctor are exactly the
+  roster's, inside the period.
+- A pre-assigned date added becomes that day's shift (the day keeps its pin).
+- A pre-assigned date removed leaves the doctor on that shift as plain Work.
+- Pre-assigned dates that did not change are left alone, so a pre-assigned day
+  changed by hand in the calendar is not undone by other roster edits.
+
+Changing the period, the interval or the monthly limit still needs Generate:
+they change how shifts are chosen, not just a few entries.
+
 After a successful generate: history snapshot, navigate to Calendar, persist
 (debounced 500 ms).
 
@@ -219,25 +232,34 @@ Each cell:
 
 Pinned Work entries show a lock control on the cell.
 
+Every shift can be changed by hand: Work, Pre-assigned and pinned alike.
+Changing a pre-assigned day only changes the schedule; the doctor's
+pre-assigned dates in the roster stay as they are (the chip turns blue unless
+the new doctor is the one pre-assigned that day). A pinned shift keeps its pin
+when its doctor changes.
+
 ### 6.4 Drag and drop
 
-Only **non-fixed Work** chips are draggable (8 px threshold). Disabled while a
-doctor filter is active (info-bar hint).
+Every shift chip is draggable (8 px threshold), pinned and pre-assigned ones
+included. Disabled while a doctor filter is active (info-bar hint).
 
 | Drop target | Result |
 |---|---|
 | Empty cell | Move the doctor |
-| Cell with a non-fixed Work chip | Swap |
-| Pinned target | Blocked, error toast |
-| Free / excluded for that doctor | Blocked, error toast |
+| Cell with a shift | Swap |
+| Either doctor would work two days in a row | Blocked, error toast |
+| Free / excluded day for either doctor | Applied, warning toast |
 
 ### 6.5 Other clicks
 
 - Empty cell / Work chip: day selector (searchable doctor list) or clear
   assignment. The list is a keyboard-operable listbox: type to filter,
-  arrows / Home / End to move, Enter to choose, Escape to close. Doctors who
-  cannot take that day are shown disabled with the reason (free day, excluded,
-  adjacent shift, post-call) — the same rules the generator applies.
+  arrows / Home / End to move, Enter to choose, Escape to close. A doctor
+  with a shift the day before or after is shown disabled (“Consecutive day”):
+  that assignment would put them on call two days in a row. Any other
+  assignment that would break a rule (free day, excluded, adjacent shift,
+  post-call) can still be made; the picker shows the rule next to the doctor
+  as a warning and the warnings panel lists it once the change is made.
 - Free chip: not edited here when the toast path is used; free days can also be
   toggled from the calendar via `applyToggleFreeDayOnSchedule`.
 - Lock control: toggle `isFixed` on that day’s work assignment.

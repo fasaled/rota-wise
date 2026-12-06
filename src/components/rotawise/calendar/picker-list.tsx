@@ -7,6 +7,8 @@ export interface PickerItem {
   label: string;
   /** Short reason shown on the right, e.g. why the option is disabled. */
   hint?: string;
+  /** The hint is a warning: the option can be picked, but assigning it breaks a rule. */
+  warning?: boolean;
   disabled?: boolean;
   selected?: boolean;
 }
@@ -142,7 +144,16 @@ export function PickerList({
               aria-hidden="true"
             />
             <span className="flex-1 truncate">{item.label}</span>
-            {item.hint && <span className="shrink-0 text-[11px] text-muted-foreground">{item.hint}</span>}
+            {item.hint && (
+              <span
+                className={cn(
+                  'shrink-0 text-[11px]',
+                  item.warning ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground',
+                )}
+              >
+                {item.hint}
+              </span>
+            )}
           </li>
         ))}
       </ul>

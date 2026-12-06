@@ -1,4 +1,5 @@
 import type { ScheduleEntry, UnitCoverage } from '@/lib/types';
+import { isDateInArray } from '@/lib/schedule-coverage';
 
 type ChipAssignment = Exclude<ScheduleEntry['assignment'], 'Off'>;
 
@@ -14,6 +15,16 @@ export const CHIP_BASE = 'w-full rounded-sm flex items-center gap-1 p-1.5 text-x
 
 export const isWorkLike = (assignment: ScheduleEntry['assignment']): boolean =>
   assignment === 'Work' || assignment === 'Pre-assigned';
+
+/**
+ * Type of a shift placed by hand: `Pre-assigned` only when the roster
+ * pre-assigns that doctor on that date, `Work` otherwise. Manual edits never
+ * touch the roster's pre-assignments.
+ */
+export const assignmentFor = (
+  doctor: { preAssignedWorkDates?: Date[] } | undefined,
+  date: Date,
+): 'Work' | 'Pre-assigned' => (isDateInArray(date, doctor?.preAssignedWorkDates ?? []) ? 'Pre-assigned' : 'Work');
 
 export type CoverageLevel = 'covered' | 'partial' | 'none' | 'ignored';
 

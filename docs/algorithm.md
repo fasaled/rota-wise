@@ -126,10 +126,14 @@ For each day D:
   1. If D has a pinned Work / Pre-assigned entry
        → keep it, update lastWorkDay, skip auto-assignment for D.
 
-  2. For every doctor with D in preAssignedWorkDates
-       and no pinned entry of their own on D:
+  2. Unless D has a pinned Work / Pre-assigned entry, for every doctor with
+       D in preAssignedWorkDates:
        → emit Pre-assigned, update statistics.
        If any pre-assignment exists, skip auto-assignment for D.
+       (A pinned shift on D wins: a pre-assignment changed by hand in the
+       calendar and then pinned survives regeneration. The pre-assigned date
+       stays in the roster but is not placed, and does not count for that
+       doctor's interval or post-call.)
 
   3. For every doctor with D in freeDates:
        → emit Free (does not block a different doctor from working).

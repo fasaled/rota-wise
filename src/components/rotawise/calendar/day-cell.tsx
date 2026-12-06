@@ -5,7 +5,7 @@ import { Flag, Lock, Unlock, X } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ExcludedIcon, FreeDayIcon, PreAssignedIcon, WorkIcon } from '@/components/icons';
 import type { DoctorProfile, ScheduleEntry, UnitCoverage } from '@/lib/types';
-import { getAssignmentBlockReason } from '@/lib/schedule-eligibility';
+import { getAssignmentBlockReason, isConsecutiveShift } from '@/lib/schedule-eligibility';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/context/language-context';
 import { CHIP_BASE, CHIP_CLASS } from './chips';
@@ -70,14 +70,24 @@ function DoctorPicker({
 
   const items: PickerItem[] = doctors.map((doc) => {
     const otherShifts = (workDatesByDoctor.get(doc.id) ?? []).filter((d) => !isSameDay(d, day.date));
-    const reason = getAssignmentBlockReason(doc, day.date, otherShifts, minInterval, holidays);
     const isCurrent = doc.id === currentId;
+    // Two days in a row is never allowed.
+    if (!isCurrent && isConsecutiveShift(day.date, otherShifts)) {
+      return {
+        id: doc.id,
+        label: doc.name || t('calendar.unnamedDoctor'),
+        disabled: true,
+        hint: t('calendar.daySelector.reason.consecutive'),
+      };
+    }
+    // Any other rule may be broken on purpose: the reason is a warning, not a block.
+    const reason = getAssignmentBlockReason(doc, day.date, otherShifts, minInterval, holidays);
     return {
       id: doc.id,
       label: doc.name || t('calendar.unnamedDoctor'),
       selected: isCurrent,
-      disabled: Boolean(reason) && !isCurrent,
       hint: reason ? t(`calendar.daySelector.reason.${reason}` as const) : undefined,
+      warning: Boolean(reason),
     };
   });
 
@@ -110,8 +120,8 @@ function WorkSlot(props: DayCellProps & { dateLabel: string }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const entry = day.work;
-  const editable = !!entry && entry.assignment === 'Work' && !entry.isFixed;
-  const draggable = editable && canDrag && variant === 'grid';
+  // Every shift can be changed by hand, pinned or pre-assigned included.
+  const draggable = !!entry && canDrag && variant === 'grid';
 
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `shift-${day.key}`,
@@ -123,20 +133,8 @@ function WorkSlot(props: DayCellProps & { dateLabel: string }) {
   if (!entry && !day.canAssign) return null;
 
   const name = entry ? (doctorMap.get(entry.doctorId)?.name ?? t('calendar.removedDoctor')) : '';
-  const Icon = entry?.assignment === 'Pre-assigned' ? PreAssignedIcon : WorkIcon;
-
-  // Pre-assigned and pinned shifts are read-only here.
-  if (entry && !editable) {
-    return (
-      <div
-        className={cn(CHIP_BASE, CHIP_CLASS[entry.assignment === 'Pre-assigned' ? 'Pre-assigned' : 'Work'])}
-        title={t(`assignmentType.${entry.assignment}` as 'assignmentType.Work')}
-      >
-        <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
-        <span className="truncate">{name}</span>
-      </div>
-    );
-  }
+  const isPreAssigned = entry?.assignment === 'Pre-assigned';
+  const Icon = isPreAssigned ? PreAssignedIcon : WorkIcon;
 
   const pick = (doctorId: string) => {
     setOpen(false);
@@ -156,7 +154,7 @@ function WorkSlot(props: DayCellProps & { dateLabel: string }) {
             title={draggable ? t('calendar.shift.dragHint') : undefined}
             className={cn(
               CHIP_BASE,
-              CHIP_CLASS.Work,
+              CHIP_CLASS[isPreAssigned ? 'Pre-assigned' : 'Work'],
               draggable ? 'cursor-grab touch-none active:cursor-grabbing' : 'cursor-pointer',
               isDragging && 'opacity-40',
             )}

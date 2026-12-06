@@ -25,7 +25,7 @@ import { useLanguage } from '@/context/language-context';
 import { useMediaQuery } from '@/hooks/use-media-query';
 import type { InfoBarMessage } from '@/hooks/use-info-bar';
 import { CalendarFilterBar, type ActiveFilter } from './calendar-filter-bar';
-import { CHIP_CLASS, COVERAGE_DOT_CLASS, isWorkLike } from './calendar/chips';
+import { assignmentFor, CHIP_CLASS, COVERAGE_DOT_CLASS, isWorkLike } from './calendar/chips';
 import { DayCell, type DayModel } from './calendar/day-cell';
 import { useShiftDragAndDrop } from './calendar/use-shift-dnd';
 
@@ -181,7 +181,8 @@ export default function ScheduleCalendarView({
         {
           date,
           doctorId,
-          assignment: 'Work',
+          // The roster's pre-assignments are never changed from here.
+          assignment: assignmentFor(doctorMap.get(doctorId), date),
           // Always English: `dayOfWeek` is data, not UI.
           dayOfWeek: format(date, 'EEEE'),
           isFixed: current?.isFixed ?? false,
@@ -189,7 +190,7 @@ export default function ScheduleCalendarView({
         current?.date,
       );
     },
-    [schedule.entries, onUpdateScheduleEntry],
+    [schedule.entries, doctorMap, onUpdateScheduleEntry],
   );
 
   const hasDoctorFilter = doctorFilterIds.length > 0;
@@ -319,7 +320,12 @@ export default function ScheduleCalendarView({
             </div>
             <DragOverlay>
               {dnd.draggedEntry ? (
-                <div className={cn('flex rotate-3 items-center gap-1 rounded-md p-1.5 text-xs opacity-90 shadow-lg', CHIP_CLASS.Work)}>
+                <div
+                  className={cn(
+                    'flex rotate-3 items-center gap-1 rounded-md p-1.5 text-xs opacity-90 shadow-lg',
+                    CHIP_CLASS[dnd.draggedEntry.assignment === 'Pre-assigned' ? 'Pre-assigned' : 'Work'],
+                  )}
+                >
                   <WorkIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
                   <span className="truncate">{draggedName}</span>
                 </div>

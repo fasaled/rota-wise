@@ -120,7 +120,9 @@ export type CoverageDoctor = {
  *
  * `entries` is the current schedule. `doctor.preAssignedWorkDates` is also
  * consulted for the post-call check so the helper works correctly when called
- * directly (without the full schedule having been generated yet).
+ * directly (without the full schedule having been generated yet), but only for
+ * days the schedule leaves without a shift: once a day has one, the schedule
+ * wins, so a pre-assigned day reassigned by hand frees the pre-assigned doctor.
  */
 export function isDoctorAvailableOnDate(
   doctor: CoverageDoctor,
@@ -137,7 +139,11 @@ export function isDoctorAvailableOnDate(
         (e.assignment === 'Work' || e.assignment === 'Pre-assigned') &&
         isPostCallOf(e.date, date),
     ) ||
-    (doctor.preAssignedWorkDates ?? []).some((d) => isPostCallOf(d, date));
+    (doctor.preAssignedWorkDates ?? []).some(
+      (d) =>
+        isPostCallOf(d, date) &&
+        !entries.some((e) => (e.assignment === 'Work' || e.assignment === 'Pre-assigned') && isSameDay(e.date, d)),
+    );
   if (onPostCall) return false;
 
   return true;

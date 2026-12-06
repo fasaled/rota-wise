@@ -6,7 +6,8 @@ import type { DoctorProfile, Schedule, ScheduleEntry } from '@/lib/types';
 import type { TFunction } from '@/lib/i18n';
 import type { InfoBarMessage } from '@/hooks/use-info-bar';
 import { isDateInArray } from '@/lib/schedule-coverage';
-import { isWorkLike } from './chips';
+import { isConsecutiveShift } from '@/lib/schedule-eligibility';
+import { assignmentFor, isWorkLike } from './chips';
 
 type Notify = (msg: Omit<InfoBarMessage, 'id'>) => void;
 
@@ -22,17 +23,21 @@ interface Options {
   locale: Locale;
 }
 
-const moveTo = (entry: ScheduleEntry, date: Date): ScheduleEntry => ({
+/** The shift on its new day; it is `Pre-assigned` only if the roster says so. */
+const moveTo = (entry: ScheduleEntry, date: Date, doctor: DoctorProfile | undefined): ScheduleEntry => ({
   ...entry,
   date,
+  assignment: assignmentFor(doctor, date),
   // Always English: `dayOfWeek` is data, not UI.
   dayOfWeek: format(date, 'EEEE'),
 });
 
 /**
  * Drag a shift onto another day to move it, or onto another shift to swap
- * both doctors. Pointer only: keyboard users reassign through the doctor
- * picker, which offers the same result.
+ * both doctors. Any shift can be moved, pinned and pre-assigned ones too, and
+ * the rules are not enforced: manual edits overrule them on purpose, and the
+ * warnings panel lists what they break. Pointer only: keyboard users reassign
+ * through the doctor picker, which offers the same result.
  */
 export function useShiftDragAndDrop({
   schedule,
@@ -61,45 +66,85 @@ export function useShiftDragAndDrop({
       const targetDate = event.over?.data.current?.date as Date | undefined;
       if (!dragged || !targetDate || isSameDay(dragged.date, targetDate)) return;
 
-      const fail = (title: string, description: string) =>
-        onNotify({ severity: 'error', title, description, autoDismissMs: 5000 });
-
       if (hasDoctorFilter) {
-        fail(t('calendar.toast.filterDisablesDrag.title'), t('calendar.toast.filterDisablesDrag.description'));
-        return;
-      }
-      if (dragged.assignment !== 'Work' || dragged.isFixed) {
-        fail(t('calendar.toast.onlyWorkDraggable.title'), t('calendar.toast.onlyWorkDraggable.description'));
+        onNotify({
+          severity: 'error',
+          title: t('calendar.toast.filterDisablesDrag.title'),
+          description: t('calendar.toast.filterDisablesDrag.description'),
+          autoDismissMs: 5000,
+        });
         return;
       }
 
       const onTarget = schedule.entries.find((e) => isSameDay(e.date, targetDate) && isWorkLike(e.assignment));
       if (onTarget?.doctorId === dragged.doctorId) return;
-      if (onTarget && (onTarget.isFixed || onTarget.assignment === 'Pre-assigned')) {
-        fail(t('calendar.toast.cannotSwapWithFixed.title'), t('calendar.toast.cannotSwapWithFixed.description'));
+
+      const doctorOf = (id: string) => doctors.find((d) => d.id === id);
+      const draggedDoctor = doctorOf(dragged.doctorId);
+      const targetDoctor = onTarget ? doctorOf(onTarget.doctorId) : undefined;
+
+      /** Shifts of a doctor once this drop is done, apart from the one landing on `date`. */
+      const otherShifts = (doctorId: string, date: Date) =>
+        schedule.entries
+          .filter(
+            (e) =>
+              e.doctorId === doctorId &&
+              isWorkLike(e.assignment) &&
+              !isSameDay(e.date, date) &&
+              !isSameDay(e.date, dragged.date) &&
+              !isSameDay(e.date, targetDate),
+          )
+          .map((e) => e.date);
+      // Two days in a row is the one rule a manual edit can never break.
+      const consecutive = isConsecutiveShift(targetDate, otherShifts(dragged.doctorId, targetDate))
+        ? { doctor: draggedDoctor, date: targetDate }
+        : onTarget && isConsecutiveShift(dragged.date, otherShifts(onTarget.doctorId, dragged.date))
+          ? { doctor: targetDoctor, date: dragged.date }
+          : null;
+      if (consecutive) {
+        onNotify({
+          severity: 'error',
+          title: t('calendar.toast.consecutiveDays.title'),
+          description: t('calendar.toast.consecutiveDays.description', {
+            doctorName: consecutive.doctor?.name ?? t('calendar.removedDoctor'),
+            targetDate: format(consecutive.date, 'PPP', { locale }),
+          }),
+          autoDismissMs: 5000,
+        });
         return;
       }
 
-      /** Free and excluded days are never overridden by a drag. */
-      const blocked = (doctorId: string, date: Date): boolean => {
-        const doctor = doctors.find((d) => d.id === doctorId);
-        if (!doctor) return false;
-        if (!isDateInArray(date, doctor.freeDates) && !isDateInArray(date, doctor.excludedDates)) return false;
-        fail(
-          t('calendar.toast.cannotSwapExcludedDay.title'),
-          t('calendar.toast.cannotSwapExcludedDay.description', {
-            doctorName: doctor.name,
-            targetDate: format(date, 'PPP', { locale }),
-          }),
-        );
-        return true;
-      };
-
-      if (blocked(dragged.doctorId, targetDate)) return;
+      /** Free or excluded day of the doctor: allowed, but worth a heads-up. */
+      const unavailable = (doctor: DoctorProfile | undefined, date: Date) =>
+        !!doctor && (isDateInArray(date, doctor.freeDates) || isDateInArray(date, doctor.excludedDates));
+      const conflict = unavailable(draggedDoctor, targetDate)
+        ? { doctor: draggedDoctor!, date: targetDate }
+        : onTarget && unavailable(targetDoctor, dragged.date)
+          ? { doctor: targetDoctor!, date: dragged.date }
+          : null;
 
       if (onTarget) {
-        if (blocked(onTarget.doctorId, dragged.date)) return;
-        onSwapScheduleEntries(moveTo(dragged, targetDate), moveTo(onTarget, dragged.date), dragged.date, targetDate);
+        onSwapScheduleEntries(
+          moveTo(dragged, targetDate, draggedDoctor),
+          moveTo(onTarget, dragged.date, targetDoctor),
+          dragged.date,
+          targetDate,
+        );
+      } else {
+        onUpdateScheduleEntry(moveTo(dragged, targetDate, draggedDoctor), dragged.date);
+      }
+
+      if (conflict) {
+        onNotify({
+          severity: 'warning',
+          title: t('calendar.toast.ruleOverridden.title'),
+          description: t('calendar.toast.ruleOverridden.description', {
+            doctorName: conflict.doctor.name,
+            targetDate: format(conflict.date, 'PPP', { locale }),
+          }),
+          autoDismissMs: 5000,
+        });
+      } else if (onTarget) {
         onNotify({
           severity: 'success',
           title: t('calendar.toast.doctorsSwapped.title'),
@@ -107,7 +152,6 @@ export function useShiftDragAndDrop({
           autoDismissMs: 3000,
         });
       } else {
-        onUpdateScheduleEntry(moveTo(dragged, targetDate), dragged.date);
         onNotify({
           severity: 'success',
           title: t('calendar.toast.doctorMoved.title'),

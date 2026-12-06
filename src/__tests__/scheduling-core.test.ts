@@ -3,7 +3,7 @@ import { addDays, differenceInCalendarDays, eachDayOfInterval, format } from 'da
 import { enUS } from 'date-fns/locale';
 import { parseDateValue, toDateKey, isValidDate } from '../lib/dates';
 import { createRng, deriveSeed, randomSeed } from '../lib/random';
-import { getAssignmentBlockReason } from '../lib/schedule-eligibility';
+import { getAssignmentBlockReason, isConsecutiveShift } from '../lib/schedule-eligibility';
 import { generateSchedule } from '../lib/schedule-generator';
 import { analyzeBrokenConstraints } from '../lib/schedule-analyze';
 import { computeScheduleWarnings } from '../lib/schedule-warnings';
@@ -246,5 +246,16 @@ describe('locales', () => {
     for (const [key, value] of Object.entries(en as Record<string, string>)) {
       expect([key, placeholders(esDict[key])]).toEqual([key, placeholders(value)]);
     }
+  });
+});
+
+describe('isConsecutiveShift', () => {
+  const d = (s: string) => parseDateValue(s)!;
+  it('flags only the day before and the day after', () => {
+    expect(isConsecutiveShift(d('2026-10-02'), [d('2026-10-01')])).toBe(true);
+    expect(isConsecutiveShift(d('2026-10-02'), [d('2026-10-03')])).toBe(true);
+    expect(isConsecutiveShift(d('2026-10-02'), [d('2026-10-04')])).toBe(false);
+    // Saturday → Monday is post-call, not two days in a row.
+    expect(isConsecutiveShift(d('2026-10-05'), [d('2026-10-03')])).toBe(false);
   });
 });

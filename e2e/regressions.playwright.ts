@@ -6,11 +6,13 @@ import {
   openFileFromMenu,
   goToTab,
   navButton,
+  waitForSavedFileMatching,
 } from './helpers';
 
 /** Dr. Ada works on 1 Oct; Dr. Bob and Dr. Cy are free. */
-function octoberFile() {
+function octoberFile(minIntervalBetweenWorkDays = 1) {
   return createTestFileJson({
+    minIntervalBetweenWorkDays,
     units: [],
     doctors: [
       { id: 'd1', name: 'Dr. Ada' },
@@ -97,14 +99,58 @@ test.describe('Doctor picker', () => {
     await expect(grid.getByText('Dr. Cy')).toHaveCount(1);
   });
 
-  test('doctors resting after a shift cannot be picked for the next day', async ({ page }) => {
-    await mockFileSystemAccess(page, JSON.parse(octoberFile()));
+  test('two days in a row cannot be picked; other rules only warn', async ({ page }) => {
+    await mockFileSystemAccess(page, JSON.parse(octoberFile(2)));
     await openAppAndLoadFile(page);
+    const grid = page.locator('.grid-cols-7').last();
 
     // First empty day is 2 Oct, the day after Dr. Ada's shift.
     await page.getByText('Select doctor').first().click();
-    await expect(page.getByRole('option', { name: /Dr\. Ada/ })).toHaveAttribute('aria-disabled', 'true');
-    await expect(page.getByRole('option', { name: /Dr\. Bob/ })).not.toHaveAttribute('aria-disabled', 'true');
+    const ada = page.getByRole('option', { name: /Dr\. Ada/ });
+    await expect(ada).toHaveAttribute('aria-disabled', 'true');
+    await expect(ada).toContainText('Consecutive day');
+    await page.getByRole('option', { name: /Dr\. Bob/ }).click();
+    await expect(grid.getByText('Dr. Bob')).toHaveCount(1);
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+
+    // 3 Oct: not consecutive for Dr. Ada, but inside the 2-day interval: a warning only.
+    await page.getByText('Select doctor').first().click();
+    const adaAgain = page.getByRole('option', { name: /Dr\. Ada/ });
+    await expect(adaAgain).toContainText('Adjacent shift');
+    await adaAgain.click();
+    await expect(grid.getByText('Dr. Ada')).toHaveCount(2);
+  });
+
+  test('a pre-assigned day can be changed without touching the roster', async ({ page }) => {
+    await mockFileSystemAccess(page, JSON.parse(octoberFile()));
+    await openAppAndLoadFile(page);
+    const grid = page.locator('.grid-cols-7').last();
+
+    await grid.getByRole('button', { name: /Dr\. Ada/ }).click();
+    await page.getByRole('option', { name: /Dr\. Bob/ }).click();
+    await expect(grid.getByText('Dr. Ada')).toHaveCount(0);
+    await expect(grid.getByText('Dr. Bob')).toHaveCount(1);
+
+    await goToTab(page, 'Roster');
+    await expect(page.getByRole('group', { name: 'Dr. Ada' }).getByText('1 date(s) selected')).toBeVisible();
+  });
+});
+
+test.describe('Roster edits with a schedule', () => {
+  test('a free day added on the Roster tab shows in the calendar and the file at once', async ({ page }) => {
+    await mockFileSystemAccess(page, JSON.parse(octoberFile()));
+    await openAppAndLoadFile(page);
+
+    await goToTab(page, 'Roster');
+    await page.getByRole('group', { name: 'Dr. Bob' }).getByLabel('Free dates').click();
+    await page.getByRole('gridcell', { name: '5', exact: true }).click();
+    await page.keyboard.press('Escape');
+
+    await waitForSavedFileMatching(page, (file) =>
+      file.schedule.entries.some((e) => e.doctorId === 'd2' && e.assignment === 'Free' && e.date === '2026-10-05'),
+    );
+    await goToTab(page, 'Calendar');
+    await expect(page.locator('.grid-cols-7').last().locator('.chip-free', { hasText: 'Dr. Bob' })).toHaveCount(1);
   });
 });
 

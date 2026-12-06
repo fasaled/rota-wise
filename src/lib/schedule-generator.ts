@@ -120,8 +120,17 @@ function runAttempt(ctx: Context, rng: Rng): Attempt {
   const strictLimit = enforceMonthlyLimit && monthlyLimit !== undefined && monthlyLimit > 0;
   const softLimit = !enforceMonthlyLimit && monthlyLimit !== undefined && monthlyLimit > 0;
 
+  // A pinned shift owns its day: a pre-assignment of another doctor on that
+  // day was overridden by hand and is not placed (the roster keeps it).
+  const pinnedWorkKeys = new Set(
+    ctx.fixedEntries.filter((e) => isWorkLike(e.assignment)).map((e) => toDateKey(new Date(e.date))),
+  );
+
   for (const doc of doctors) {
-    work.set(doc.id, [...doc.preAssignedWorkDates]);
+    work.set(
+      doc.id,
+      doc.preAssignedWorkDates.filter((d) => !pinnedWorkKeys.has(toDateKey(d))),
+    );
     const byDay: Record<string, number> = {};
     DAY_KEYS.forEach((key) => (byDay[key] = 0));
     stats.set(doc.id, {
@@ -310,6 +319,7 @@ function runAttempt(ctx: Context, rng: Rng): Attempt {
 
     let hasPreAssignment = false;
     for (const doc of doctors) {
+      if (pinnedWork.length > 0) break;
       if (!isDateInArray(currentDate, doc.preAssignedWorkDates)) continue;
       if (fixedToday.some((e) => e.doctorId === doc.id)) continue;
       entries.push({ date: currentDate, doctorId: doc.id, assignment: 'Pre-assigned', dayOfWeek });

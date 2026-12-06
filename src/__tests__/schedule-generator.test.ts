@@ -648,6 +648,22 @@ describe('Schedule Generator', () => {
       expect(preservedEntry!.isFixed).toBe(true);
     });
 
+    it('a pinned manual change on a pre-assigned day wins over the pre-assignment', () => {
+      const day = new Date('2024-01-10');
+      const pinned: ScheduleEntry = { date: day, doctorId: 'doc2', assignment: 'Work', dayOfWeek: 'Wednesday', isFixed: true };
+      const base = createBaseScheduleData();
+      const data = createBaseScheduleData({
+        doctors: base.doctors.map((d) => (d.id === 'doc1' ? { ...d, preAssignedWorkDates: [day] } : d)),
+      });
+
+      const result = generateSchedule(data, [pinned]);
+      const onDay = result.schedule!.entries.filter(
+        (e) => isSameDay(e.date, day) && (e.assignment === 'Work' || e.assignment === 'Pre-assigned'),
+      );
+      expect(onDay).toHaveLength(1);
+      expect(onDay[0].doctorId).toBe('doc2');
+    });
+
     it('should consider fixed entries when calculating minimum intervals', () => {
       const fixedDate = new Date('2024-01-05');
       const fixedEntry: ScheduleEntry = {
@@ -1352,6 +1368,12 @@ describe('Schedule Generator', () => {
       const mondayCoverage = computeUnitCoverageForDate(monday, [doctor], baseUnits, []);
       expect(mondayCoverage.find((c) => c.unitId === 'ward')?.available).toBe(0);
       expect(mondayCoverage.find((c) => c.unitId === 'ward')?.isCovered).toBe(false);
+
+      // Reassigned by hand in the calendar: the schedule wins over the roster.
+      const reassigned: ScheduleEntry[] = [
+        { date: saturday, doctorId: 'd2', assignment: 'Work', dayOfWeek: 'Saturday' },
+      ];
+      expect(isDoctorAvailableOnDate(doctor, monday, reassigned)).toBe(true);
     });
 
     it('analyzeUnitCoverage: Saturday shift flags Monday undercoverage, not Sunday', () => {

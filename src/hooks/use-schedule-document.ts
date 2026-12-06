@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { DoctorProfile, Schedule, ScheduleFormValues, Unit } from '@/lib/types';
 import { emptyFormValues, normalizeUnit } from '@/lib/schedule-storage';
-import { toDoctorProfile } from '@/lib/schedule-edits';
+import { syncScheduleWithRoster, toDoctorProfile } from '@/lib/schedule-edits';
 import { useHistory } from '@/hooks/use-history';
 
 export interface DocumentState {
@@ -58,9 +58,18 @@ export function useScheduleDocument() {
 
   const reset = useCallback(() => load(emptyDocument()), [load]);
 
-  /** Live edits typed into the form. Not recorded in history. */
+  /**
+   * Live edits typed into the form. Not recorded in history. Free days and
+   * pre-assigned dates also live in the schedule, which follows them at once.
+   */
   const setFormValues = useCallback(
-    (formValues: Partial<ScheduleFormValues>) => apply({ ...docRef.current, formValues }),
+    (formValues: Partial<ScheduleFormValues>) => {
+      const cur = docRef.current;
+      const schedule = cur.schedule
+        ? syncScheduleWithRoster(cur.schedule, cur.formValues.doctors ?? [], formValues.doctors ?? [])
+        : null;
+      apply({ ...cur, schedule, formValues });
+    },
     [apply],
   );
 
@@ -97,11 +106,15 @@ export function useScheduleDocument() {
         formValues: target.formValues ? cur.formValues : undefined,
       }));
       if (!restored) return false;
+      const formValues = restored.formValues ?? cur.formValues;
+      // A restored schedule may predate roster edits (they are not in history):
+      // bring its free days back in line with the roster shown.
+      const roster = formValues.doctors ?? [];
       apply(
         {
-          schedule: restored.schedule,
+          schedule: restored.schedule && syncScheduleWithRoster(restored.schedule, roster, roster),
           currentMinInterval: restored.currentMinInterval,
-          formValues: restored.formValues ?? cur.formValues,
+          formValues,
         },
         Boolean(restored.formValues),
       );

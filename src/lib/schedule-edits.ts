@@ -1,6 +1,7 @@
 import { format, isSameDay, startOfMonth, endOfMonth } from 'date-fns';
 import type { DoctorFormFieldInput, DoctorProfile, Schedule, ScheduleEntry } from './types';
 import { deduplicateEntries } from './utils';
+import { parseDateValue, toDateKey } from './dates';
 
 function isWorkLike(assignment: ScheduleEntry['assignment']): boolean {
   return assignment === 'Work' || assignment === 'Pre-assigned';
@@ -225,4 +226,103 @@ export function applyToggleFreeDayOnSchedule(
       (e) => !(isSameDay(e.date, date) && e.doctorId === doctorId && e.assignment === 'Free'),
     ),
   };
+}
+
+type RosterDoctor = Partial<Pick<DoctorFormFieldInput, 'id' | 'freeDates' | 'preAssignedWorkDates'>>;
+
+const dateKeysOf = (dates: unknown): Set<string> =>
+  new Set(
+    (Array.isArray(dates) ? dates : [])
+      .filter((d): d is Date => d instanceof Date && !Number.isNaN(d.getTime()))
+      .map(toDateKey),
+  );
+
+/**
+ * Brings the schedule in line with a roster edit, so a change made on the
+ * Roster tab shows in the calendar (and the saved file) at once instead of at
+ * the next generation.
+ *
+ * - **Free days** are the roster's: every doctor in `next` gets exactly one
+ *   Free entry per free date inside the period.
+ * - **Pre-assigned dates** follow what changed between `prev` and `next`:
+ *   a date added in the roster becomes that day's shift (keeping the day's
+ *   pin), and a date removed leaves the doctor on the shift as plain Work.
+ *   Dates that did not change are left alone, so a pre-assigned day changed by
+ *   hand in the calendar stays as it is.
+ *
+ * Entries of doctors no longer in the roster are not touched. Returns the
+ * same object when nothing changes.
+ */
+export function syncScheduleWithRoster(schedule: Schedule, prev: RosterDoctor[], next: RosterDoctor[]): Schedule {
+  const startKey = toDateKey(schedule.startDate);
+  const endKey = toDateKey(schedule.endDate);
+  const inPeriod = (key: string) => key >= startKey && key <= endKey;
+  const rosterDoctors = next.filter((d): d is RosterDoctor & { id: string } => Boolean(d?.id));
+  let changed = false;
+
+  // --- Free days: derived from the roster.
+  const wantedFree = new Map<string, Set<string>>();
+  for (const d of rosterDoctors) {
+    wantedFree.set(d.id, new Set([...dateKeysOf(d.freeDates)].filter(inPeriod)));
+  }
+  const seenFree = new Set<string>();
+  let entries = schedule.entries.filter((e) => {
+    if (e.assignment !== 'Free' || !wantedFree.has(e.doctorId)) return true;
+    const key = toDateKey(e.date);
+    const id = `${e.doctorId}|${key}`;
+    if (wantedFree.get(e.doctorId)!.has(key) && !seenFree.has(id)) {
+      seenFree.add(id);
+      return true;
+    }
+    changed = true;
+    return false;
+  });
+  for (const [doctorId, keys] of wantedFree) {
+    for (const key of keys) {
+      if (seenFree.has(`${doctorId}|${key}`)) continue;
+      const date = parseDateValue(key);
+      entries.push({ date, doctorId, assignment: 'Free', dayOfWeek: format(date, 'EEEE') });
+      changed = true;
+    }
+  }
+
+  // --- Pre-assigned dates: apply what the edit added or removed.
+  const prevPre = new Map(prev.filter((d) => d?.id).map((d) => [d.id!, dateKeysOf(d.preAssignedWorkDates)]));
+  for (const d of rosterDoctors) {
+    const before = prevPre.get(d.id) ?? new Set<string>();
+    const after = dateKeysOf(d.preAssignedWorkDates);
+
+    for (const key of after) {
+      if (before.has(key) || !inPeriod(key)) continue;
+      const onDay = entries.filter((e) => isWorkLike(e.assignment) && toDateKey(e.date) === key);
+      if (onDay.length === 1 && onDay[0].doctorId === d.id && onDay[0].assignment === 'Pre-assigned') continue;
+      const date = parseDateValue(key);
+      entries = entries.filter(
+        (e) =>
+          toDateKey(e.date) !== key ||
+          !(isWorkLike(e.assignment) || (e.doctorId === 'system' && e.assignment === 'Off')),
+      );
+      entries.push({
+        date,
+        doctorId: d.id,
+        assignment: 'Pre-assigned',
+        dayOfWeek: format(date, 'EEEE'),
+        ...(onDay.some((e) => e.isFixed) ? { isFixed: true } : {}),
+      });
+      changed = true;
+    }
+
+    for (const key of before) {
+      if (after.has(key)) continue;
+      entries = entries.map((e) => {
+        if (e.doctorId !== d.id || e.assignment !== 'Pre-assigned' || toDateKey(e.date) !== key) return e;
+        changed = true;
+        return { ...e, assignment: 'Work' as const };
+      });
+    }
+  }
+
+  if (!changed) return schedule;
+  entries.sort((a, b) => a.date.getTime() - b.date.getTime() || a.doctorId.localeCompare(b.doctorId));
+  return { ...schedule, entries };
 }
