@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type { DoctorProfile, Schedule, ScheduleFormValues, Unit } from '@/lib/types';
+import type { DoctorFormFieldInput, DoctorProfile, Schedule, ScheduleFormValues, Unit } from '@/lib/types';
 import { emptyFormValues, normalizeUnit } from '@/lib/schedule-storage';
-import { syncScheduleWithRoster, toDoctorProfile } from '@/lib/schedule-edits';
+import { applyRosterToSchedule, toDoctorProfile, type RosterSyncResult } from '@/lib/schedule-edits';
 import { useHistory } from '@/hooks/use-history';
 
 export interface DocumentState {
@@ -17,6 +17,17 @@ interface Snapshot {
   schedule: Schedule | null;
   currentMinInterval: number;
   formValues?: Partial<ScheduleFormValues>;
+  /**
+   * The roster's doctors when the snapshot was taken. Roster edits are not in
+   * history, so a restored schedule is brought up to date with the edits made
+   * since (free days, pre-assigned dates added or removed).
+   */
+  roster?: DoctorFormFieldInput[];
+}
+
+export interface ScheduleDocumentOptions {
+  /** Told what a roster edit did to the schedule, so the UI can say it. */
+  onRosterSync?: (result: Omit<RosterSyncResult, 'schedule'>, roster: DoctorFormFieldInput[]) => void;
 }
 
 const emptyDocument = (): DocumentState => ({
@@ -32,7 +43,9 @@ const emptyDocument = (): DocumentState => ({
  * calendar, the summaries, the warnings and the saved file can never disagree
  * with what the form shows.
  */
-export function useScheduleDocument() {
+export function useScheduleDocument({ onRosterSync }: ScheduleDocumentOptions = {}) {
+  const onRosterSyncRef = useRef(onRosterSync);
+  onRosterSyncRef.current = onRosterSync;
   const [doc, setDoc] = useState<DocumentState>(emptyDocument);
   // The form is uncontrolled: it is re-mounted (new key) with these values
   // whenever something other than the user typing changes the roster.
@@ -65,10 +78,17 @@ export function useScheduleDocument() {
   const setFormValues = useCallback(
     (formValues: Partial<ScheduleFormValues>) => {
       const cur = docRef.current;
-      const schedule = cur.schedule
-        ? syncScheduleWithRoster(cur.schedule, cur.formValues.doctors ?? [], formValues.doctors ?? [])
-        : null;
+      if (!cur.schedule) {
+        apply({ ...cur, formValues });
+        return;
+      }
+      const { schedule, replaced, blocked } = applyRosterToSchedule(
+        cur.schedule,
+        cur.formValues.doctors ?? [],
+        formValues.doctors ?? [],
+      );
       apply({ ...cur, schedule, formValues });
+      if (replaced.length > 0 || blocked.length > 0) onRosterSyncRef.current?.({ replaced, blocked }, formValues.doctors ?? []);
     },
     [apply],
   );
@@ -77,7 +97,11 @@ export function useScheduleDocument() {
   const commitSchedule = useCallback(
     (schedule: Schedule | null, currentMinInterval?: number) => {
       const cur = docRef.current;
-      historyPush({ schedule: cur.schedule, currentMinInterval: cur.currentMinInterval });
+      historyPush({
+        schedule: cur.schedule,
+        currentMinInterval: cur.currentMinInterval,
+        roster: cur.formValues.doctors,
+      });
       apply({ ...cur, schedule, currentMinInterval: currentMinInterval ?? cur.currentMinInterval });
     },
     [historyPush, apply],
@@ -91,6 +115,7 @@ export function useScheduleDocument() {
         schedule: cur.schedule,
         currentMinInterval: cur.currentMinInterval,
         formValues: cur.formValues,
+        roster: cur.formValues.doctors,
       });
       apply({ ...cur, schedule, formValues }, true);
     },
@@ -104,15 +129,17 @@ export function useScheduleDocument() {
         schedule: cur.schedule,
         currentMinInterval: cur.currentMinInterval,
         formValues: target.formValues ? cur.formValues : undefined,
+        roster: cur.formValues.doctors,
       }));
       if (!restored) return false;
       const formValues = restored.formValues ?? cur.formValues;
-      // A restored schedule may predate roster edits (they are not in history):
-      // bring its free days back in line with the roster shown.
-      const roster = formValues.doctors ?? [];
+      // The restored schedule may predate roster edits (they are not in
+      // history): replay what changed in the roster since it was taken.
+      const now = formValues.doctors ?? [];
+      const then = restored.formValues?.doctors ?? restored.roster ?? now;
       apply(
         {
-          schedule: restored.schedule && syncScheduleWithRoster(restored.schedule, roster, roster),
+          schedule: restored.schedule && applyRosterToSchedule(restored.schedule, then, now).schedule,
           currentMinInterval: restored.currentMinInterval,
           formValues,
         },

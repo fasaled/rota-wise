@@ -1,5 +1,5 @@
 import type { ScheduleFormValues, Schedule, ScheduleEntry, DoctorFormFieldInput, Unit } from './types';
-import { isSameDay, format } from 'date-fns';
+import { addDays, isSameDay, format } from 'date-fns';
 import { enUS } from 'date-fns/locale';
 import {
   isDateInArray,
@@ -304,6 +304,22 @@ function runAttempt(ctx: Context, rng: Rng): Attempt {
     countShift(doctorId, date, -1);
   };
 
+  /** On call the day before (placed, pinned, or before the period) or the day after (pinned). */
+  const isOnCallNextTo = (doctorId: string, date: Date): boolean => {
+    const before = addDays(date, -1);
+    const after = addDays(date, 1);
+    if (
+      entries.some(
+        (e) =>
+          e.doctorId === doctorId &&
+          isWorkLike(e.assignment) &&
+          (isSameDay(e.date, before) || isSameDay(e.date, after)),
+      )
+    )
+      return true;
+    return before < startDate && (work.get(doctorId) ?? []).some((d) => isSameDay(d, before));
+  };
+
   // --- Day loop ----------------------------------------------------------------
   const anyDoctorPotentiallyAvailable = doctors.some((doc) => !doc.isExcludedFromAutomaticAssignment);
   const cursor = new Date(startDate);
@@ -322,6 +338,14 @@ function runAttempt(ctx: Context, rng: Rng): Attempt {
       if (pinnedWork.length > 0) break;
       if (!isDateInArray(currentDate, doc.preAssignedWorkDates)) continue;
       if (fixedToday.some((e) => e.doctorId === doc.id)) continue;
+      // Nobody works two days in a row, not even by pre-assignment: skip it
+      // (the day is filled as usual) and let the warnings say why.
+      if (isOnCallNextTo(doc.id, currentDate)) {
+        const dates = work.get(doc.id)!;
+        const idx = dates.findIndex((d) => isSameDay(d, currentDate));
+        if (idx !== -1) dates.splice(idx, 1);
+        continue;
+      }
       entries.push({ date: currentDate, doctorId: doc.id, assignment: 'Pre-assigned', dayOfWeek });
       hasPreAssignment = true;
       countShift(doc.id, currentDate, 1);

@@ -9,7 +9,7 @@ import { useLanguage } from '@/context/language-context';
 import { useFileSystem } from '@/context/file-system-context';
 import { useScheduleWorker } from '@/hooks/use-schedule-worker';
 import { useInfoBar, type InfoBarMessage } from '@/hooks/use-info-bar';
-import { useScheduleDocument } from '@/hooks/use-schedule-document';
+import { useScheduleDocument, type ScheduleDocumentOptions } from '@/hooks/use-schedule-document';
 import { useDocumentPersistence } from '@/hooks/use-document-persistence';
 import { useUndoShortcuts } from '@/hooks/use-undo-shortcuts';
 import { useFileDrop } from '@/hooks/use-file-drop';
@@ -106,6 +106,38 @@ export default function RotawisePage() {
     clearBinding,
   } = useFileSystem();
   const { messages, addMessage, dismissMessage } = useInfoBar();
+
+  // Say what a pre-assignment typed on the Roster tab did to the calendar.
+  const handleRosterSync = useCallback(
+    (
+      { replaced, blocked }: Parameters<NonNullable<ScheduleDocumentOptions['onRosterSync']>>[0],
+      roster: Parameters<NonNullable<ScheduleDocumentOptions['onRosterSync']>>[1],
+    ) => {
+      const name = (id: string) => roster.find((d) => d.id === id)?.name || t('calendar.removedDoctor');
+      const day = (date: Date) => format(date, 'PPP', { locale: currentDateFnsLocale });
+      for (const b of blocked) {
+        addMessage({
+          severity: 'warning',
+          title: t('page.toast.preAssignmentBlocked.title'),
+          description: t('page.toast.preAssignmentBlocked.description', { doctor: name(b.doctorId), date: day(b.date) }),
+          autoDismissMs: 8000,
+        });
+      }
+      for (const r of replaced) {
+        addMessage({
+          severity: 'info',
+          title: t('page.toast.preAssignmentApplied.title'),
+          description: t('page.toast.preAssignmentApplied.description', {
+            doctor: name(r.doctorId),
+            previous: name(r.previousDoctorId),
+            date: day(r.date),
+          }),
+          autoDismissMs: 6000,
+        });
+      }
+    },
+    [addMessage, t, currentDateFnsLocale],
+  );
   const { generate } = useScheduleWorker();
   const {
     schedule,
@@ -125,7 +157,7 @@ export default function RotawisePage() {
     redo,
     canUndo,
     canRedo,
-  } = useScheduleDocument();
+  } = useScheduleDocument({ onRosterSync: handleRosterSync });
 
   const [isHydrated, setIsHydrated] = useState(false);
   const [isLoading, setIsLoading] = useState(false);

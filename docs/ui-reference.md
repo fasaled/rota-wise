@@ -79,7 +79,7 @@ Right, all `size="sm"`. Busy state (generating or exporting) disables actions.
 | Button | Enabled when | Action |
 |---|---|---|
 | Generate | At least one named doctor, not busy | Validates the roster form. If something is missing, switches to Roster, scrolls to the first field with an error and shows a toast. Otherwise runs the worker; if pinned entries exist, asks Keep pinned / From scratch. This is the only Generate button. |
-| Undo | History non-empty, not busy | Restores the previous snapshot. Also `Ctrl/Cmd+Z`. |
+| Undo | History non-empty, not busy | Restores the previous snapshot. Also `Ctrl/Cmd+Z`. Roster edits are not in history: free days and pre-assigned dates changed on the Roster tab since that snapshot are applied again to the restored calendar. |
 | Redo | Something was undone, not busy | Re-applies it. Also `Ctrl/Cmd+Shift+Z` or `Ctrl+Y`. |
 | Export | A schedule exists | Menu → “Export as Word”: lazy-imports `export-word.ts`, downloads `.docx`. |
 | Clear doctors | Doctors exist | Confirmation, then empties the doctor list (undoable). |
@@ -175,7 +175,11 @@ them updates the schedule (and the saved file) at once, without generating:
 
 - Free dates: the schedule's free days of each doctor are exactly the
   roster's, inside the period.
-- A pre-assigned date added becomes that day's shift (the day keeps its pin).
+- A pre-assigned date added becomes that day's shift (the day keeps its pin);
+  a toast names the doctor who loses the day. If the doctor is on call the day
+  before or after, it is **not applied** (nobody works two days in a row): the
+  roster keeps the date, a warning toast says why, and so does the warnings
+  panel.
 - A pre-assigned date removed leaves the doctor on that shift as plain Work.
 - Pre-assigned dates that did not change are left alone, so a pre-assigned day
   changed by hand in the calendar is not undone by other roster edits.
@@ -230,7 +234,8 @@ Each cell:
 | Free | Emerald chip |
 | Excluded | Dashed muted chip (marker, not a shift) |
 
-Pinned Work entries show a lock control on the cell.
+Every shift, Work or Pre-assigned, shows a lock control on the cell; its
+accessible name includes the date (“Pin the shift on …”).
 
 Every shift can be changed by hand: Work, Pre-assigned and pinned alike.
 Changing a pre-assigned day only changes the schedule; the doctor's
@@ -246,7 +251,7 @@ included. Disabled while a doctor filter is active (info-bar hint).
 | Drop target | Result |
 |---|---|
 | Empty cell | Move the doctor |
-| Cell with a shift | Swap |
+| Cell with a shift | Swap; each day keeps its own pin |
 | Either doctor would work two days in a row | Blocked, error toast |
 | Free / excluded day for either doctor | Applied, warning toast |
 
@@ -262,7 +267,14 @@ included. Disabled while a doctor filter is active (info-bar hint).
   as a warning and the warnings panel lists it once the change is made.
 - Free chip: not edited here when the toast path is used; free days can also be
   toggled from the calendar via `applyToggleFreeDayOnSchedule`.
-- Lock control: toggle `isFixed` on that day’s work assignment.
+- Lock control: toggle `isFixed` on that day’s work assignment. A moved shift
+  takes its pin to the new day (the old day is left empty); in a swap the pins
+  stay on their days.
+- Warnings panel: besides broken rules (two days in a row, short rest, work on
+  a free or excluded day, monthly limit, uncovered days and units) it lists
+  every roster pre-assignment the calendar does not honour, and why: given to
+  someone else by hand (it comes back at the next Generate unless the day is
+  pinned), blocked by two days in a row, or the day left without a shift.
 
 ### 6.6 Legend
 

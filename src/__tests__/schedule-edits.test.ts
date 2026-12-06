@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import { parseDateValue, toDateKey } from '../lib/dates';
-import { syncScheduleWithRoster } from '../lib/schedule-edits';
+import { applyRosterToSchedule, syncScheduleWithRoster } from '../lib/schedule-edits';
 import type { Schedule, ScheduleEntry } from '../lib/types';
 
 const d = (key: string) => parseDateValue(key);
@@ -75,5 +75,30 @@ describe('syncScheduleWithRoster', () => {
     const out = syncScheduleWithRoster(s, prev, next);
     expect(onDay(out, '2026-10-04')).toEqual(['b:Work']);
     expect(onDay(out, '2026-10-08')).toEqual(['b:Free']);
+  });
+});
+
+describe('applyRosterToSchedule: two days in a row', () => {
+  it('does not apply a pre-assignment next to a shift of the same doctor, and says so', () => {
+    const s = schedule([entry('2026-10-04', 'a', 'Work'), entry('2026-10-05', 'b', 'Work')]);
+    const out = applyRosterToSchedule(s, [doctor('a'), doctor('b')], [doctor('a', [], ['2026-10-05']), doctor('b')]);
+    expect(out.schedule).toBe(s);
+    expect(out.blocked.map((b) => [b.doctorId, toDateKey(b.date)])).toEqual([['a', '2026-10-05']]);
+    expect(out.replaced).toEqual([]);
+  });
+
+  it('reports the doctor who loses the day', () => {
+    const s = schedule([entry('2026-10-05', 'b', 'Work')]);
+    const out = applyRosterToSchedule(s, [doctor('a'), doctor('b')], [doctor('a', [], ['2026-10-05']), doctor('b')]);
+    expect(onDay(out.schedule, '2026-10-05')).toEqual(['a:Pre-assigned']);
+    expect(out.replaced.map((r) => [r.doctorId, r.previousDoctorId])).toEqual([['a', 'b']]);
+  });
+
+  it('applies the first of two consecutive pre-assigned dates added at once', () => {
+    const s = schedule([]);
+    const out = applyRosterToSchedule(s, [doctor('a')], [doctor('a', [], ['2026-10-06', '2026-10-05'])]);
+    expect(onDay(out.schedule, '2026-10-05')).toEqual(['a:Pre-assigned']);
+    expect(onDay(out.schedule, '2026-10-06')).toEqual([]);
+    expect(out.blocked.map((b) => toDateKey(b.date))).toEqual(['2026-10-06']);
   });
 });

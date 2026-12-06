@@ -154,6 +154,76 @@ test.describe('Roster edits with a schedule', () => {
   });
 });
 
+/** Dr. Ada works on 6 Oct (pinned) and 10 Oct; Dr. Bob on 20 Oct. */
+function pinnedOctoberFile() {
+  const file = JSON.parse(
+    createTestFileJson({
+      units: [],
+      doctors: [
+        { id: 'd1', name: 'Dr. Ada' },
+        { id: 'd2', name: 'Dr. Bob' },
+      ],
+      scheduleRange: { start: '2026-10-01', end: '2026-10-31' },
+    }),
+  );
+  file.schedule.entries = [
+    { date: '2026-10-06', doctorId: 'd1', assignment: 'Work', dayOfWeek: 'Tuesday', isFixed: true },
+    { date: '2026-10-10', doctorId: 'd1', assignment: 'Work', dayOfWeek: 'Saturday' },
+    { date: '2026-10-20', doctorId: 'd2', assignment: 'Work', dayOfWeek: 'Tuesday' },
+  ];
+  return file;
+}
+
+async function dragOnto(page: import('@playwright/test').Page, from: string | RegExp, to: string | RegExp) {
+  await page.getByRole('button', { name: to }).scrollIntoViewIfNeeded();
+  const a = (await page.getByRole('button', { name: from }).boundingBox())!;
+  const b = (await page.getByRole('button', { name: to }).boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2 + 12, a.y + a.height / 2 + 12, { steps: 4 });
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 15 });
+  await page.mouse.up();
+}
+
+test.describe('Pins and pre-assignments', () => {
+  test.use({ viewport: { width: 1280, height: 1000 } });
+
+  test('swapping a pinned shift by drag leaves the pin on its day', async ({ page }) => {
+    await mockFileSystemAccess(page, pinnedOctoberFile());
+    await openAppAndLoadFile(page);
+    // The warnings banner appears after load and shifts the grid: let it settle.
+    await page.getByText('Important schedule warnings').waitFor();
+
+    await dragOnto(page, /^Dr\. Ada, shift on .*October 6/, /^Dr\. Bob, shift on .*October 20/);
+    await expect(page.getByRole('button', { name: /^Dr\. Bob, shift on .*October 6/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Unpin the shift on .*October 6/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Pin the shift on .*October 20/ })).toBeAttached();
+
+    await waitForSavedFileMatching(page, (file) => {
+      const on = (day: string) => file.schedule.entries.find((e) => e.date === day && e.assignment === 'Work');
+      return on('2026-10-06')?.doctorId === 'd2' && on('2026-10-06')?.isFixed === true && !on('2026-10-20')?.isFixed;
+    });
+  });
+
+  test('a roster pre-assignment next to a shift is not applied, and the user is told', async ({ page }) => {
+    await mockFileSystemAccess(page, pinnedOctoberFile());
+    await openAppAndLoadFile(page);
+
+    await goToTab(page, 'Roster');
+    await page.getByRole('group', { name: 'Dr. Ada' }).getByLabel('Pre-assigned work dates').click();
+    await page.getByRole('gridcell', { name: '11', exact: true }).click();
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByText('Pre-assignment not applied')).toBeVisible();
+    await goToTab(page, 'Calendar');
+    await expect(page.getByRole('button', { name: /^Dr\. Ada, shift on .*October 11/ })).toHaveCount(0);
+    const saved = await waitForSavedFileMatching(page, (file) =>
+      file.formValues.doctors.some((d) => d.id === 'd1' && d.preAssignedWorkDates.includes('2026-10-11')),
+    );
+    expect(saved.schedule.entries.some((e) => e.date === '2026-10-11' && e.doctorId === 'd1')).toBe(false);
+  });
+});
+
 test.describe('Phone layout', () => {
   test.use({ viewport: { width: 390, height: 800 } });
 

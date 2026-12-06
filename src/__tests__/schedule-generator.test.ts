@@ -664,6 +664,38 @@ describe('Schedule Generator', () => {
       expect(onDay[0].doctorId).toBe('doc2');
     });
 
+    it('never places pre-assignments on two consecutive days, even when the roster asks for it', () => {
+      const base = createBaseScheduleData();
+      const pinned: ScheduleEntry = {
+        date: new Date('2024-01-20'),
+        doctorId: 'doc2',
+        assignment: 'Work',
+        dayOfWeek: 'Saturday',
+        isFixed: true,
+      };
+      const data = createBaseScheduleData({
+        doctors: base.doctors.map((d) =>
+          d.id === 'doc1'
+            ? { ...d, preAssignedWorkDates: [new Date('2024-01-10'), new Date('2024-01-11')] }
+            : d.id === 'doc2'
+              ? { ...d, preAssignedWorkDates: [new Date('2024-01-19')] }
+              : d,
+        ),
+      });
+
+      const result = generateSchedule(data, [pinned]);
+      const work = result.schedule!.entries.filter((e) => e.assignment === 'Work' || e.assignment === 'Pre-assigned');
+      const shiftOf = (day: string) => work.find((e) => isSameDay(e.date, new Date(day)));
+      expect(shiftOf('2024-01-10')?.doctorId).toBe('doc1');
+      expect(shiftOf('2024-01-11')?.doctorId).not.toBe('doc1');
+      // Pinned on the 20th, so the pre-assignment on the 19th is not placed.
+      expect(shiftOf('2024-01-19')?.doctorId).not.toBe('doc2');
+      for (const doc of ['doc1', 'doc2', 'doc3']) {
+        const days = work.filter((e) => e.doctorId === doc).map((e) => e.date).sort((a, b) => a.getTime() - b.getTime());
+        for (let i = 1; i < days.length; i++) expect(differenceInCalendarDays(days[i], days[i - 1])).toBeGreaterThan(1);
+      }
+    });
+
     it('should consider fixed entries when calculating minimum intervals', () => {
       const fixedDate = new Date('2024-01-05');
       const fixedEntry: ScheduleEntry = {

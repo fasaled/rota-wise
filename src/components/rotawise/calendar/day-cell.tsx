@@ -248,10 +248,18 @@ function FreeDaySlot({ day, doctors, doctorMap, onToggleFreeDay, dateLabel }: Da
   );
 }
 
-function LockToggle({ entry, onToggle }: { entry: ScheduleEntry; onToggle: DayCellProps['onToggleEntryFixed'] }) {
+function LockToggle({
+  entry,
+  dateLabel,
+  onToggle,
+}: {
+  entry: ScheduleEntry;
+  dateLabel: string;
+  onToggle: DayCellProps['onToggleEntryFixed'];
+}) {
   const { t } = useLanguage();
   const fixed = Boolean(entry.isFixed);
-  const label = fixed ? t('calendar.toggleFixed.tooltip.unlock') : t('calendar.toggleFixed.tooltip.lock');
+  const label = t(fixed ? 'calendar.toggleFixed.tooltip.unlock' : 'calendar.toggleFixed.tooltip.lock', { date: dateLabel });
   return (
     <button
       type="button"
@@ -279,7 +287,7 @@ function DayCellImpl(props: DayCellProps) {
   });
 
   const dateLabel = format(day.date, 'PPPP', { locale: currentDateFnsLocale });
-  const showLock = day.work && day.workVisible && day.work.assignment === 'Work';
+  const showLock = Boolean(day.work && day.workVisible);
 
   const holidayMark = day.isHoliday && (
     <span className="inline-flex shrink-0" role="img" title={t('calendar.holiday.tooltip')} aria-label={t('calendar.holiday.tooltip')}>
@@ -331,7 +339,7 @@ function DayCellImpl(props: DayCellProps) {
           </time>
           <span className="flex items-center gap-1">
             {holidayMark}
-            {showLock && <LockToggle entry={day.work!} onToggle={onToggleEntryFixed} />}
+            {showLock && <LockToggle entry={day.work!} dateLabel={dateLabel} onToggle={onToggleEntryFixed} />}
           </span>
         </div>
         <div className="min-w-0 flex-1">{body}</div>
@@ -369,7 +377,7 @@ function DayCellImpl(props: DayCellProps) {
           </time>
           {holidayMark}
         </span>
-        {showLock && <LockToggle entry={day.work!} onToggle={onToggleEntryFixed} />}
+        {showLock && <LockToggle entry={day.work!} dateLabel={dateLabel} onToggle={onToggleEntryFixed} />}
       </div>
       {body}
     </div>

@@ -53,14 +53,24 @@ export function analyzeBrokenConstraints(
 
     for (let i = 1; i < allWorkDates.length; i++) {
       const daysBetween = differenceInCalendarDays(allWorkDates[i], allWorkDates[i - 1]);
-      if (daysBetween <= minInterval) {
+      if (daysBetween === 1) {
+        // The one rule nothing may break, reported on its own.
+        warnings.push({
+          key: 'warnings.consecutiveDays',
+          params: { doctor: doc.name, date1: allWorkDates[i - 1], date2: allWorkDates[i] },
+        });
+        continue;
+      }
+      // `minInterval` counts full rest days between two shifts.
+      const restDays = daysBetween - 1;
+      if (restDays < minInterval) {
         warnings.push({
           key: 'warnings.brokenMinInterval',
           params: {
             doctor: doc.name,
             date1: allWorkDates[i - 1],
             date2: allWorkDates[i],
-            interval: daysBetween,
+            interval: restDays,
             required: minInterval,
           },
         });

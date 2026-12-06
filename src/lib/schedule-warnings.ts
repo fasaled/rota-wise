@@ -1,4 +1,5 @@
-import { format, type Locale } from 'date-fns';
+import { addDays, format, type Locale } from 'date-fns';
+import { toDateKey } from './dates';
 import type { LooseTFunction } from './i18n';
 import type { DoctorProfile, Schedule, ScheduleEntry, Unit } from './types';
 import { type ScheduleWarning, analyzeBrokenConstraints, analyzeUnitCoverage } from './schedule-analyze';
@@ -59,6 +60,40 @@ export function computeScheduleWarnings(
         key: 'warnings.multiplePreAssignedInput',
         params: { date: entries[0].date, doctors },
       });
+    }
+  }
+
+  // Roster pre-assignments the calendar does not honour, and why.
+  const startKey = toDateKey(schedule.startDate);
+  const endKey = toDateKey(schedule.endDate);
+  const shiftByDay = new Map<string, ScheduleEntry>();
+  const workKeysByDoctor = new Map<string, Set<string>>();
+  for (const e of schedule.entries) {
+    if (e.assignment !== 'Work' && e.assignment !== 'Pre-assigned') continue;
+    const key = toDateKey(e.date);
+    if (!shiftByDay.has(key)) shiftByDay.set(key, e);
+    const set = workKeysByDoctor.get(e.doctorId) ?? new Set<string>();
+    set.add(key);
+    workKeysByDoctor.set(e.doctorId, set);
+  }
+  for (const doctor of doctorsProfiles) {
+    for (const date of doctor.preAssignedWorkDates ?? []) {
+      const key = toDateKey(date);
+      if (key < startKey || key > endKey) continue;
+      const shift = shiftByDay.get(key);
+      if (shift?.doctorId === doctor.id) continue;
+      const own = workKeysByDoctor.get(doctor.id);
+      const consecutive =
+        !!own && (own.has(toDateKey(addDays(date, -1))) || own.has(toDateKey(addDays(date, 1))));
+      if (consecutive) {
+        rawWarnings.push({ key: 'warnings.preAssignmentBlocked', params: { doctor: doctor.name, date } });
+      } else if (!shift) {
+        rawWarnings.push({ key: 'warnings.preAssignmentUncovered', params: { doctor: doctor.name, date } });
+      } else if (!shift.isFixed) {
+        // A pinned day given to someone else is a deliberate, lasting decision.
+        const other = doctorsProfiles.find((d) => d.id === shift.doctorId)?.name ?? t('calendar.removedDoctor');
+        rawWarnings.push({ key: 'warnings.preAssignmentOverridden', params: { doctor: doctor.name, date, other } });
+      }
     }
   }
 

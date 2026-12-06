@@ -31,7 +31,7 @@ same roster.
 |---|---|---|---|
 | `startDate` | Date | Yes | First day of the planning period |
 | `endDate` | Date | Yes | Last day of the planning period (must be ≥ `startDate`) |
-| `minIntervalBetweenWorkDays` | integer 0–30 | No (default 1) | Minimum calendar-day gap **between** two work assignments for the same doctor. With `1`, consecutive days are forbidden. With `0`, consecutive days are allowed. **This is a hard eligibility filter**, not only a scoring hint. |
+| `minIntervalBetweenWorkDays` | integer 0–30 | No (default 1) | Minimum calendar-day gap **between** two work assignments for the same doctor. It counts full rest days: with `1` there is at least one free day between two shifts, with `2` at least two. With `0` the interval itself allows back-to-back days, but the post-call rule still forbids them: **nobody is ever on call two days in a row**. **This is a hard eligibility filter**, not only a scoring hint. |
 | `globalMonthlyShiftLimit` | integer 0–31 | No | Cap on work shifts per doctor per calendar month. `0` or omitted means no cap. By default it is **soft**: a doctor at the cap gets a score penalty, and exceeding it produces a warning. |
 | `enforceMonthlyLimit` | boolean | No (default `false`) | Makes the monthly limit **hard** for automatic assignment: a doctor at the cap is not eligible, even if the day stays uncovered. Pinned and pre-assigned shifts can still exceed it (and are warned about). |
 | `units` | `Unit[]` | No (default `[]`) | Medical units used for post-call coverage. File version 1 files omit this field. |
@@ -127,8 +127,12 @@ For each day D:
        → keep it, update lastWorkDay, skip auto-assignment for D.
 
   2. Unless D has a pinned Work / Pre-assigned entry, for every doctor with
-       D in preAssignedWorkDates:
+       D in preAssignedWorkDates who is not on call the day before (placed,
+       pinned, or before the period) nor pinned the day after:
        → emit Pre-assigned, update statistics.
+       A pre-assignment next to another shift of the same doctor is skipped
+       (two days in a row are never allowed); D is filled as usual and the
+       warnings panel explains it.
        If any pre-assignment exists, skip auto-assignment for D.
        (A pinned shift on D wins: a pre-assignment changed by hand in the
        calendar and then pinned survives regeneration. The pre-assigned date

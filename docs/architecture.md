@@ -81,9 +81,12 @@ replaces the roster: open, new, undo/redo of a change that touched the roster.
 1. Hydration: PWA `launchQueue` file, else IndexedDB working copy, else empty roster.
 2. Roster tab edits flow through react-hook-form + Zod into
    `useScheduleDocument.setFormValues` (not recorded in history). Free days and
-   pre-assigned dates are also schedule entries; `syncScheduleWithRoster`
+   pre-assigned dates are also schedule entries; `applyRosterToSchedule`
    (`schedule-edits.ts`) applies those edits to the schedule in the same
-   update, so nothing waits for the next generation.
+   update, so nothing waits for the next generation. It never puts a doctor
+   on call two days in a row, and reports what it replaced or refused so the
+   page can say it. Each history snapshot records the roster it was taken
+   with, and undo / redo replay the roster edits made since.
 3. **Generate** validates the form, then posts
    `{ formValues, existingFixedEntries, options: { attempts: 24 } }` to the worker.
 4. The worker returns `{ schedule, warnings?, seed?, error? }`. On error the

@@ -1,4 +1,4 @@
-import { format, isSameDay, startOfMonth, endOfMonth } from 'date-fns';
+import { differenceInCalendarDays, format, isSameDay, startOfMonth, endOfMonth } from 'date-fns';
 import type { DoctorFormFieldInput, DoctorProfile, Schedule, ScheduleEntry } from './types';
 import { deduplicateEntries } from './utils';
 import { parseDateValue, toDateKey } from './dates';
@@ -237,6 +237,15 @@ const dateKeysOf = (dates: unknown): Set<string> =>
       .map(toDateKey),
   );
 
+/** What a roster edit did to the schedule, so the UI can tell the user. */
+export interface RosterSyncResult {
+  schedule: Schedule;
+  /** A pre-assignment added in the roster that took a day from another doctor. */
+  replaced: { date: Date; doctorId: string; previousDoctorId: string }[];
+  /** A pre-assignment added in the roster that was not applied: two days in a row. */
+  blocked: { date: Date; doctorId: string }[];
+}
+
 /**
  * Brings the schedule in line with a roster edit, so a change made on the
  * Roster tab shows in the calendar (and the saved file) at once instead of at
@@ -246,18 +255,21 @@ const dateKeysOf = (dates: unknown): Set<string> =>
  *   Free entry per free date inside the period.
  * - **Pre-assigned dates** follow what changed between `prev` and `next`:
  *   a date added in the roster becomes that day's shift (keeping the day's
- *   pin), and a date removed leaves the doctor on the shift as plain Work.
- *   Dates that did not change are left alone, so a pre-assigned day changed by
- *   hand in the calendar stays as it is.
+ *   pin) unless the doctor is on call the day before or after — nobody works
+ *   two days in a row — and a date removed leaves the doctor on that shift as
+ *   plain Work. Dates that did not change are left alone, so a pre-assigned
+ *   day changed by hand in the calendar stays as it is.
  *
- * Entries of doctors no longer in the roster are not touched. Returns the
- * same object when nothing changes.
+ * Entries of doctors no longer in the roster are not touched. The schedule in
+ * the result is the same object when nothing changes.
  */
-export function syncScheduleWithRoster(schedule: Schedule, prev: RosterDoctor[], next: RosterDoctor[]): Schedule {
+export function applyRosterToSchedule(schedule: Schedule, prev: RosterDoctor[], next: RosterDoctor[]): RosterSyncResult {
   const startKey = toDateKey(schedule.startDate);
   const endKey = toDateKey(schedule.endDate);
   const inPeriod = (key: string) => key >= startKey && key <= endKey;
   const rosterDoctors = next.filter((d): d is RosterDoctor & { id: string } => Boolean(d?.id));
+  const replaced: RosterSyncResult['replaced'] = [];
+  const blocked: RosterSyncResult['blocked'] = [];
   let changed = false;
 
   // --- Free days: derived from the roster.
@@ -292,11 +304,24 @@ export function syncScheduleWithRoster(schedule: Schedule, prev: RosterDoctor[],
     const before = prevPre.get(d.id) ?? new Set<string>();
     const after = dateKeysOf(d.preAssignedWorkDates);
 
-    for (const key of after) {
+    for (const key of [...after].sort()) {
       if (before.has(key) || !inPeriod(key)) continue;
       const onDay = entries.filter((e) => isWorkLike(e.assignment) && toDateKey(e.date) === key);
       if (onDay.length === 1 && onDay[0].doctorId === d.id && onDay[0].assignment === 'Pre-assigned') continue;
       const date = parseDateValue(key);
+      const consecutive = entries.some(
+        (e) =>
+          e.doctorId === d.id &&
+          isWorkLike(e.assignment) &&
+          Math.abs(differenceInCalendarDays(e.date, date)) === 1,
+      );
+      if (consecutive) {
+        blocked.push({ date, doctorId: d.id });
+        continue;
+      }
+      for (const e of onDay) {
+        if (e.doctorId !== d.id) replaced.push({ date, doctorId: d.id, previousDoctorId: e.doctorId });
+      }
       entries = entries.filter(
         (e) =>
           toDateKey(e.date) !== key ||
@@ -322,7 +347,12 @@ export function syncScheduleWithRoster(schedule: Schedule, prev: RosterDoctor[],
     }
   }
 
-  if (!changed) return schedule;
+  if (!changed) return { schedule, replaced, blocked };
   entries.sort((a, b) => a.date.getTime() - b.date.getTime() || a.doctorId.localeCompare(b.doctorId));
-  return { ...schedule, entries };
+  return { schedule: { ...schedule, entries }, replaced, blocked };
+}
+
+/** `applyRosterToSchedule`, schedule only. */
+export function syncScheduleWithRoster(schedule: Schedule, prev: RosterDoctor[], next: RosterDoctor[]): Schedule {
+  return applyRosterToSchedule(schedule, prev, next).schedule;
 }

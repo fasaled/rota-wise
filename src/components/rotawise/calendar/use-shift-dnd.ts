@@ -23,14 +23,26 @@ interface Options {
   locale: Locale;
 }
 
-/** The shift on its new day; it is `Pre-assigned` only if the roster says so. */
-const moveTo = (entry: ScheduleEntry, date: Date, doctor: DoctorProfile | undefined): ScheduleEntry => ({
-  ...entry,
-  date,
-  assignment: assignmentFor(doctor, date),
-  // Always English: `dayOfWeek` is data, not UI.
-  dayOfWeek: format(date, 'EEEE'),
-});
+/**
+ * The shift on its new day. It is `Pre-assigned` only if the roster says so,
+ * and `dayIsFixed` sets its pin: in a swap each day keeps its own pin.
+ */
+const moveTo = (
+  entry: ScheduleEntry,
+  date: Date,
+  doctor: DoctorProfile | undefined,
+  dayIsFixed: boolean,
+): ScheduleEntry => {
+  const { isFixed: _ownPin, ...rest } = entry;
+  return {
+    ...rest,
+    date,
+    assignment: assignmentFor(doctor, date),
+    // Always English: `dayOfWeek` is data, not UI.
+    dayOfWeek: format(date, 'EEEE'),
+    ...(dayIsFixed ? { isFixed: true } : {}),
+  };
+};
 
 /**
  * Drag a shift onto another day to move it, or onto another shift to swap
@@ -125,13 +137,15 @@ export function useShiftDragAndDrop({
 
       if (onTarget) {
         onSwapScheduleEntries(
-          moveTo(dragged, targetDate, draggedDoctor),
-          moveTo(onTarget, dragged.date, targetDoctor),
+          moveTo(dragged, targetDate, draggedDoctor, Boolean(onTarget.isFixed)),
+          moveTo(onTarget, dragged.date, targetDoctor, Boolean(dragged.isFixed)),
           dragged.date,
           targetDate,
         );
       } else {
-        onUpdateScheduleEntry(moveTo(dragged, targetDate, draggedDoctor), dragged.date);
+        // Moved to an empty day: the source day is left empty, so the pin
+        // (if any) goes along with the shift to its new day.
+        onUpdateScheduleEntry(moveTo(dragged, targetDate, draggedDoctor, Boolean(dragged.isFixed)), dragged.date);
       }
 
       if (conflict) {
