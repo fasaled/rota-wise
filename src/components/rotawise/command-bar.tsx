@@ -23,7 +23,12 @@ import { useLanguage } from '@/context/language-context';
 
 interface CommandBarProps {
   fileName: string | null;
-  persistenceMode: 'browser' | 'file';
+  /** The browser can write to the file (every change is saved to it). */
+  canAutoSave: boolean;
+  /** A document is open in this tab. */
+  hasDocument: boolean;
+  /** Changes not in a file yet (browsers that can only download). */
+  unsaved: boolean;
   /** Write access to the linked file was lost; auto-save is paused. */
   autoSaveBlocked: boolean;
   canGenerate: boolean;
@@ -47,7 +52,9 @@ interface CommandBarProps {
 
 export function CommandBar({
   fileName,
-  persistenceMode,
+  canAutoSave,
+  hasDocument,
+  unsaved,
   autoSaveBlocked,
   canGenerate,
   canUndo,
@@ -97,15 +104,15 @@ export function CommandBar({
               <FolderOpen className="h-4 w-4 mr-2" aria-hidden="true" />
               {t('file.open')}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={onSaveToFile} disabled={isBusy}>
+            <DropdownMenuItem onClick={onSaveToFile} disabled={isBusy || !hasDocument}>
               <Save className="h-4 w-4 mr-2" aria-hidden="true" />
-              {persistenceMode === 'file' ? t('file.saveAs') : t('file.saveToFile')}
+              {canAutoSave ? t('file.saveAs') : t('file.saveDownload')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        {persistenceMode === 'browser' && (
-          <span className="hidden min-[400px]:inline text-xs bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200 px-1.5 py-0.5 rounded font-medium shrink-0">
-            {t('file.browserOnly')}
+        {unsaved && (
+          <span className="text-xs bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100 px-1.5 py-0.5 rounded font-medium shrink-0">
+            {t('file.unsaved')}
           </span>
         )}
         {fileName && !fileName.endsWith('.rw') && (

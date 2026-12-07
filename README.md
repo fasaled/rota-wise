@@ -1,12 +1,13 @@
 # Rota-Wise
 
-A client-side PWA for **fair doctor on-call scheduling**. It builds a rota over
+A client-side web app for **fair doctor on-call scheduling**. It builds a rota over
 a date range while respecting rest intervals, free days, pre-assignments, and
 optional post-call coverage per medical unit.
 
-There is **no backend**. Rosters live on the device (IndexedDB) and, if you
-choose, in a `.rw` file on disk. The app runs as an installable PWA in the
-browser.
+There is **no backend**. Each roster lives in a `.rw` file on your disk and
+nowhere else: the browser keeps no copy. Each tab works on its own file, so
+several schedules can be open at once. The app runs in the browser; it is not
+installable and needs the network to load.
 
 **Live app:** [rotawise.fasl.dev](https://rotawise.fasl.dev)
 
@@ -24,14 +25,13 @@ browser.
 - **Official holidays on demand** — one click imports the public work calendar (Donostia / San Sebastián for now, from Open Data Euskadi); the days stay editable
 - **Summaries** — workdays by weekday and by month, with an optional date filter
 - **Export** — Word (`.docx`) calendar, generated in the browser
-- **Save / load** — working copy in the browser; optional `.rw` auto-save via the File System Access API
-- **Offline PWA** — Workbox precache; installable; full app after the first visit
+- **Files only** — every change is saved to the `.rw` file (File System Access API); in Firefox / Safari, save downloads the file and the app warns before closing with unsaved changes
 - **English and Spanish**, light / dark / system theme
 
 ## Tech stack
 
 Vite 6 · React 19 · TypeScript · Tailwind CSS + Radix (shadcn/ui) · date-fns ·
-react-hook-form + Zod · `docx` · vite-plugin-pwa / Workbox · **Bun** (install,
+react-hook-form + Zod · `docx` · **Bun** (install,
 dev, test)
 
 Geist Sans and Geist Mono are bundled under the SIL Open Font License 1.1
@@ -73,7 +73,7 @@ Full specification: [`docs/algorithm.md`](docs/algorithm.md).
 - SPA only: `src/main.tsx` → `src/rotawise-page.tsx`
 - `generateSchedule` runs in a **Web Worker** (`src/workers/schedule.worker.ts`)
 - Calendar, summaries, and Word export are **lazy-loaded** (Roster tab is the form)
-- Persistence: IndexedDB always; optional bound `.rw` file on Chromium
+- Persistence: only the `.rw` file (auto-saved on Chromium, downloaded elsewhere); nothing in the browser
 
 Details: [`docs/architecture.md`](docs/architecture.md) ·
 [`docs/file-format.md`](docs/file-format.md) ·
@@ -96,12 +96,11 @@ Details: [`docs/architecture.md`](docs/architecture.md) ·
 
 Static hosting of `dist/` after `bun run build`:
 
-- **Vercel** (this repo includes `vercel.json` with service-worker cache headers)
+- **Vercel** (this repo includes `vercel.json` with the security and cache headers)
 - Netlify, Cloudflare Pages, GitHub Pages
-- Store packaging via [PWABuilder](https://www.pwabuilder.com/) if needed
 
-The service worker precaches JS/CSS/HTML/fonts/icons. After the first load the
-app runs offline; roster data is already local.
+`public/sw.js` is not a working service worker: it removes the one earlier
+versions installed (and its caches) from browsers that still have it.
 
 ## License
 
@@ -114,7 +113,7 @@ That is a **strong copyleft** license:
   this code inside another product), the **complete corresponding source** of
   that combined work must be offered under the AGPL.
 - If you host a modified version so people use it over the network (a website
-  or PWA), you must offer those users the source of the version they interact
+  or an app), you must offer those users the source of the version they interact
   with (AGPL section 13).
 
 Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Security reports:

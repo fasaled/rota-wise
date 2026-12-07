@@ -17,9 +17,9 @@ A host (Vercel, Netlify, GitHub Pages, …) will still see ordinary HTTPS
 requests for static assets (HTML, JS, CSS, fonts, icons). That is hosting
 telemetry, not roster data.
 
-The app is intended to be installed as a PWA so the shell and JS can be served
-from the device after the first visit. Roster data stays in the browser’s
-IndexedDB / a user-chosen `.rw` file in both cases.
+The app is loaded from the host on every visit (it is not installable and has
+no offline cache). Roster data lives only in the `.rw` file the user chose; the
+browser keeps no copy of it.
 
 ---
 
@@ -27,15 +27,17 @@ IndexedDB / a user-chosen `.rw` file in both cases.
 
 | Location | Contents |
 |---|---|
-| IndexedDB `rotawise` | Working copy of the `.rw` JSON (doctors, units, schedule) |
-| File System Access handle (Chromium) | Optional path to a `.rw` file the user chose; subsequent edits auto-save |
+| The `.rw` file (Chromium) | The roster; the open tab writes every change to it. The handle is held in memory only, for as long as the tab is open |
 | `localStorage` | UI chrome only: language (`rotawise` language key) and theme (`rotawise-theme` / legacy `theme`) |
 | `sessionStorage` | Dismissal of the “no disk auto-save” banner; a one-shot flag used to reload once after an app update |
 | Downloads | `.rw` JSON and `.docx` Word calendars the user explicitly exports |
 
-Clearing site data in the browser removes the working copy. **New schedule**
-also clears the IndexedDB copy and unbinds any file handle (the file on disk
-is not deleted).
+Nothing about the roster survives closing the tab except the file. Versions
+before 2026-12 kept a working copy in IndexedDB (`rotawise`); the app offers to
+save that copy to a file once and then deletes the database.
+
+Open tabs tell each other which file they have open (over a `BroadcastChannel`,
+which never leaves the browser), so that two tabs do not save the same file.
 
 ---
 
@@ -62,14 +64,15 @@ server. Word export and schedule generation run in the tab (generation inside
 a Web Worker).
 
 Third-party scripts are the npm dependencies bundled at build time (React,
-date-fns, Radix, `docx`, Workbox, …), not runtime calls to those vendors.
+date-fns, Radix, `docx`, …), not runtime calls to those vendors.
 
 ---
 
 ## Service worker
 
-`src/sw.ts` precaches the app shell so the UI works offline, and does nothing
-else: no push, no background sync, no uploads.
+There is none. `public/sw.js` only exists to remove the service worker that
+earlier versions installed: it deletes its caches, unregisters itself and
+reloads the open tabs. No push, no background sync, no uploads.
 
 ---
 

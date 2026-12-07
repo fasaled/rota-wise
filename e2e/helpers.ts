@@ -153,14 +153,16 @@ export async function mockFileSystemAccess(page: Page, fileData: AppFileData | A
 
     let openCount = 0;
 
+    // Each handle keeps what was last written to it, like a file on disk.
     const handleFor = (payload: string, name: string) => {
-      const blob = new Blob([payload], { type: 'application/json' });
-      return {
+      let content = payload;
+      const handle = {
         name,
         kind: 'file' as const,
-        getFile: async () => new File([blob], name, { type: 'application/json' }),
+        getFile: async () => new File([content], name, { type: 'application/json' }),
         queryPermission: async () => 'granted' as const,
         requestPermission: async () => 'granted' as const,
+        isSameEntry: async (other: unknown): Promise<boolean> => other === handle,
         createWritable: async () => ({
           write: async (data: string | Blob | ArrayBuffer) => {
             const text =
@@ -169,12 +171,14 @@ export async function mockFileSystemAccess(page: Page, fileData: AppFileData | A
                 : data instanceof Blob
                   ? await data.text()
                   : new TextDecoder().decode(data);
+            content = text;
             (window as unknown as { __lastSavedData: string }).__lastSavedData = text;
           },
           close: async () => {},
           abort: async () => {},
         }),
       };
+      return handle;
     };
 
     (window as unknown as { showOpenFilePicker: () => Promise<ReturnType<typeof handleFor>[]> }).showOpenFilePicker =
@@ -184,8 +188,9 @@ export async function mockFileSystemAccess(page: Page, fileData: AppFileData | A
         openCount += 1;
         return [handleFor(payload, name)];
       };
+    // "Save as" / "New schedule": a new, empty file the app then writes.
     (window as unknown as { showSaveFilePicker: () => Promise<ReturnType<typeof handleFor>> }).showSaveFilePicker =
-      async () => handleFor(payloadList[0], 'test.rw');
+      async () => handleFor('', 'test.rw');
   }, payloads);
 }
 
@@ -348,27 +353,51 @@ export async function waitForSavedFileMatching(
   throw new Error(`Saved file did not match predicate within ${timeoutMs}ms`);
 }
 
-/** Read the IndexedDB working copy written by the app. */
-export async function readWorkingCopy(page: Page): Promise<AppFileData | null> {
+/** Names of the IndexedDB databases this origin has: the app should keep none. */
+export async function browserDatabases(page: Page): Promise<string[]> {
+  return page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name ?? ''));
+}
+
+/** Click «New schedule» on the start screen (the mocked save dialog picks test.rw). */
+export async function startNewSchedule(page: Page) {
+  await page.getByRole('button', { name: /^New schedule/ }).click();
+  await page.getByText('No doctors on the roster yet').waitFor({ state: 'visible', timeout: 15_000 });
+}
+
+/**
+ * Pickers backed by the origin's private file system (OPFS): real handles,
+ * shared by every tab of the browser context, so two tabs can be compared.
+ * `window.__pick` names the file the next Open returns; Save creates
+ * `suggestedName` (or `window.__saveAs`).
+ */
+export async function useOpfsPickers(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem('rotawise-language', 'en');
+    const w = window as unknown as Record<string, unknown>;
+    const dir = () => navigator.storage.getDirectory();
+    w.showOpenFilePicker = async () => [await (await dir()).getFileHandle(String(w.__pick))];
+    w.showSaveFilePicker = async (opts?: { suggestedName?: string }) =>
+      (await dir()).getFileHandle(String(w.__saveAs ?? opts?.suggestedName ?? 'new.rw'), { create: true });
+  });
+}
+
+/** Put a file in the OPFS folder that `useOpfsPickers` reads from. */
+export async function putOpfsFile(page: Page, name: string, content: string) {
+  await page.evaluate(
+    async ([n, c]) => {
+      const h = await (await navigator.storage.getDirectory()).getFileHandle(n, { create: true });
+      const w = await h.createWritable();
+      await w.write(c);
+      await w.close();
+    },
+    [name, content] as const,
+  );
+}
+
+/** What an OPFS file holds now. */
+export async function readOpfsFile(page: Page, name: string): Promise<string> {
   return page.evaluate(
-    () =>
-      new Promise<AppFileData | null>((resolve) => {
-        const req = indexedDB.open('rotawise');
-        req.onerror = () => resolve(null);
-        req.onsuccess = () => {
-          const db = req.result;
-          if (!db.objectStoreNames.contains('kv')) {
-            resolve(null);
-            return;
-          }
-          const tx = db.transaction('kv', 'readonly');
-          const get = tx.objectStore('kv').get('workingCopy');
-          get.onerror = () => resolve(null);
-          get.onsuccess = () => {
-            const copy = get.result as { data?: AppFileData } | undefined;
-            resolve(copy?.data ?? null);
-          };
-        };
-      }),
+    async (n) => (await (await (await navigator.storage.getDirectory()).getFileHandle(n)).getFile()).text(),
+    name,
   );
 }

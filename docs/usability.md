@@ -11,30 +11,45 @@ The product is a doctor roster. Names, free days, and unit structure must not
 quietly leave the device.
 
 - No accounts, analytics, or application server.
-- IndexedDB working copy in the current browser profile.
-- Optional `.rw` file the user owns.
+- The roster lives only in the `.rw` file the user owns. The browser keeps
+  nothing between visits: no working copy, no remembered file.
 - Word export is a local download.
 
-The “Browser only” badge is deliberate: it tells the user the roster is **not**
-on disk yet. Shared computers should use **New schedule** (clears the working
-copy) or a bound file they take with them.
+A shared computer therefore keeps no roster once the tab is closed.
 
 See [privacy.md](privacy.md).
 
 ---
 
+## One document, one file, one tab
+
+There is never work without a file. A tab opens on a start screen with
+**New schedule** and **Open a file…**; reloading or reopening the app goes
+back to it. This is what lets several schedules be open at once: each tab
+holds its own document and its own file, and nothing shared in the browser
+can mix them up.
+
+Two tabs auto-saving the same file would overwrite each other, so a tab
+refuses to open a file another tab of the same browser has open (it asks the
+other tabs over a `BroadcastChannel`, comparing handles with `isSameEntry`).
+
+---
+
 ## Progressive file support
 
-Chromium can bind a file handle and auto-save. Firefox and Safari cannot.
+Chromium writes every change to the file. Firefox and Safari cannot write to
+a file, so rather than blocking them (an earlier experiment), the app:
 
-Rather than blocking those browsers (an earlier experiment), the app:
-
-1. Always hydrates from IndexedDB.
+1. Starts a new schedule without asking for a location.
 2. Opens files with the picker **or** a hidden `<input type="file">`.
-3. Saves as a download when there is no handle.
-4. Shows a session-dismissible banner when the File System Access API is missing.
+3. Saves as a download (**Save (download)…**); a **Not saved** badge shows
+   when there are changes since the last download.
+4. Warns before the tab closes, and before another file replaces the
+   document, while there are such changes.
+5. Shows a session-dismissible banner when the File System Access API is missing.
 
-Opening a `.rw` from the OS into the installed PWA uses `launchQueue`.
+In Chromium the browser warns before closing only while an edit is still
+being written, or cannot be written (auto-save paused).
 
 ---
 
@@ -209,11 +224,12 @@ language switch.
 
 ---
 
-## Offline after first visit
+## Online to load, local to work
 
-The PWA precaches the shell and chunks. After install, generating and editing
-a roster does not need the network. The first visit still needs to download
-the app.
+The app is a web page, not an installed app: each visit loads the current
+version, so nobody keeps working on an old build. Once loaded, generating and
+editing a roster happen in the browser and the data never leaves the
+device.
 
 ---
 

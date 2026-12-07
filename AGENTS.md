@@ -48,8 +48,8 @@ Full spec: `docs/algorithm.md`. Short version:
 
 - **i18n:** EN/ES via `src/context/language-context.tsx` (+ `src/lib/i18n.ts`). Every new user-facing string goes in both `src/locales/en.json` and `src/locales/es.json`. Keys are flat and typed (`TranslationKey`); a test enforces parity. Zod messages are i18n keys.
 - **Tests:** `src/__tests__/` (algorithm, storage, warnings, hooks, language). UI is not unit-tested; Playwright journeys live in `e2e/` — add a case to `e2e/regressions.playwright.ts` when fixing a UI bug.
-- **Persistence:** IndexedDB working copy always; optional `.rw` via File System Access API (auto-save). Other browsers: `<input type="file">` and download. Word export is lazy `docx`.
-- **PWA:** `vite-plugin-pwa` generates `public/sw.js` and `public/workbox-*.js` at build time. Gitignored — do not commit or edit them. The app runs as an installable PWA — same `dist/`, no separate desktop target.
+- **Persistence:** only the `.rw` file, never the browser (no IndexedDB, no remembered handle). Each tab starts on the start screen and holds its own document and file; a file already open in another tab is refused (`BroadcastChannel` + `isSameEntry`). Chromium auto-saves to the file; other browsers use `<input type="file">` and download, with a `beforeunload` warning. Word export is lazy `docx`.
+- **Not a PWA:** no manifest, no service worker, desktop layout only (phones get the desktop screen zoomed out). `public/sw.js` is a committed clean-up worker that removes the old PWA's service worker from browsers that installed it — keep it, do not turn it into a real one.
 
 ## Documentation
 

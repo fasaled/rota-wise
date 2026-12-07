@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'bun:test';
 import { renderHook } from '@testing-library/react';
 import { useDocumentPersistence } from '../hooks/use-document-persistence';
-import { buildAppFileData } from '../lib/schedule-storage';
+import { FilePermissionError, buildAppFileData } from '../lib/schedule-storage';
 import { parseDateValue } from '../lib/dates';
 import type { AppFileData, DoctorFormFieldInput } from '../lib/types';
 
@@ -39,10 +39,8 @@ function render(data: AppFileData, file: ReturnType<typeof fakeFile>) {
       data: props.data,
       enabled: true,
       fileHandle: file.handle,
-      fileName: 'f.rw',
       saveToFile: file.saveToFile,
       requestWritePermission: async () => true,
-      onBrowserError: () => {},
       onFileError: () => {},
     }), { initialProps: { data } });
 }
@@ -64,5 +62,32 @@ describe('useDocumentPersistence: the bound file', () => {
     await wait(800);
     expect(file.writes).toHaveLength(1);
     expect(file.writes[0].formValues.doctors.map((d) => d.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('reports unsaved changes until the edit is in the file', async () => {
+    const opened = doc(['a']);
+    const file = fakeFile(opened);
+    const { result, rerender } = render(opened, file);
+    result.current.markFileContent(file.handle, opened);
+    expect(result.current.hasUnsavedChanges()).toBe(false);
+
+    rerender({ data: doc(['a', 'b']) });
+    expect(result.current.hasUnsavedChanges()).toBe(true);
+    await wait(800);
+    expect(file.writes).toHaveLength(1);
+    expect(result.current.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('reports unsaved changes when the file cannot be written', async () => {
+    const opened = doc(['a']);
+    const file = fakeFile(opened);
+    file.saveToFile = async () => {
+      throw new FilePermissionError();
+    };
+    const { result, rerender } = render(opened, file);
+    rerender({ data: doc(['a', 'b']) });
+    await wait(800);
+    expect(result.current.autoSaveBlocked).toBe(true);
+    expect(result.current.hasUnsavedChanges()).toBe(true);
   });
 });

@@ -15,9 +15,8 @@ There is one layout, the desktop one. Phones and tablets get the same screen
 zoomed out (`<meta name="viewport" content="width=1280">`); there is no phone
 layout.
 
-The shell is visible after a short hydration spinner. An empty roster is shown
-unless a previous IndexedDB working copy (or a PWA `launchQueue` file) is
-restored.
+Each tab starts on the start screen (section 2); nothing is restored from the
+browser.
 
 ### 1.1 Sidebar (`AppSidebar`)
 
@@ -29,7 +28,7 @@ Fixed-width column. Three bands, top to bottom:
 
 | Tab (label) | Internal id | Disabled when |
 |---|---|---|
-| Roster | `config` | Never |
+| Roster | `config` | No document open |
 | Calendar | `calendar` | No schedule |
 | Weekly summary | `weekly` | No schedule or 0 entries |
 | Monthly summary | `monthly` | No schedule or 0 entries |
@@ -50,20 +49,26 @@ The active tab carries `aria-current="page"`.
 
 ## 2. Session start
 
-1. If PWA `launchQueue` provides a `.rw` file, load it.
-2. Else if IndexedDB has a working copy, restore it (toast “Welcome Back” when non-empty).
-3. Else Roster tab, empty roster.
+The roster lives only in files; the browser keeps nothing between visits. A tab
+opens (and every reload goes back) to the **start screen**: a heading and two
+buttons, **New schedule** and **Open a file…**, each with one line of help.
+Until a document is open, Roster and the other tabs are disabled and Generate
+is off.
 
-**File menu** (command bar, left): New schedule, Open, Save to file / Save as.
-
-- **New schedule** — confirm, then clear roster, calendar, undo history, IndexedDB copy, and unbind any handle (disk file is not deleted).
-- **Open** — File System Access picker when available, otherwise `<input type="file">`. Confirms if the current copy is not empty. Opening binds the file but does not write to it: auto-save compares the document with what the file actually holds (read once per binding, in normal form) and writes only when they differ, however soon after opening the first change comes. A `.rw` file can also be **dropped** anywhere on the window (same confirmation).
+- **New schedule** — Chromium: the save dialog comes first (suggested name
+  `rotawise-yyyy-MM-dd.rw`); the empty document is written there and the tab is
+  bound to it. Cancelling the dialog stays where you were. Other browsers: starts
+  at once, with no file (see Save below).
+- **Open** — File System Access picker when available, otherwise `<input type="file">`. Opening binds the file but does not write to it: auto-save compares the document with what the file actually holds (in normal form) and writes only when they differ, however soon after opening the first change comes. A `.rw` file can also be **dropped** anywhere on the window; in Chromium the dropped file is bound like an opened one.
 - A file that is not valid (not JSON, not a Rotawise file, written by a newer version, or with unreadable data) is rejected with a specific message and the current roster is left untouched.
-- **Save to file** — Chromium: save picker, bind handle, later edits auto-save. Other browsers: download `.rw`, stay in browser-only mode.
+- **A file already open in another tab** of the same browser is refused (“This file is already open in another tab…”): two tabs saving the same file would overwrite each other. Tabs ask each other over a `BroadcastChannel` and compare handles with `isSameEntry`. Different files open in different tabs work independently.
+- **Earlier versions' browser copy** — if a version that kept the roster in IndexedDB left one, the start screen offers **Save it to a file** (save dialog; the roster then opens bound to that file) or **Discard it**. Either way the `rotawise` IndexedDB database is deleted.
 
-**Browser only** badge: no bound handle.
+**File menu** (command bar, left): New schedule, Open, Save as / Save (download).
 
-**PWA launchQueue:** opening `.rw` from the OS hydrates that file.
+- **New schedule / Open with a document open** — pending edits are written to the current file first, so nothing is asked. A confirmation (“Discard the unsaved changes?”) appears only when edits would be lost: auto-save is paused, or (browsers without file access) there are changes since the last download.
+- **Save as** — Chromium: save picker, bind the new file, later edits auto-save there.
+- **Save (download)** — other browsers: downloads the `.rw`. The **Not saved** badge next to the file name shows while there are changes since the last download, and closing the tab asks first.
 
 **Legacy `.json`:** opening `.json` in a supporting picker may prompt Save As `.rw`.
 
@@ -71,7 +76,7 @@ The active tab carries `aria-current="page"`.
 
 ## 3. Command bar
 
-Left: file menu (icon + file name or “No file open” + chevron). Blue “Browser only” badge when unbound.
+Left: file menu (icon + file name or “No file open” + chevron). Amber “Not saved” badge when, without file access, there are changes since the last download.
 
 Right, all `size="sm"`. Busy state (generating or exporting) disables actions.
 
@@ -356,12 +361,11 @@ Inter-like sizing defined in `export-word.ts`. Not round-tripped back into the a
 
 | Event | Storage |
 |---|---|
-| Any roster change | IndexedDB working copy (debounced 500 ms; flushed when the tab is hidden or closed) |
-| Same, with a bound handle | Also write the `.rw` file |
-| Unsupported File System Access | Manual download via Save |
-| PWA file association | `launchQueue` on launch |
+| Any change, with a bound file (Chromium) | Write the `.rw` file (debounced 500 ms; flushed when the tab is hidden or closed, or before another document replaces it) |
+| Any change, without file access | Nothing until **Save (download)**; “Not saved” badge and a warning before closing |
+| Anything | Nothing is stored in the browser (no IndexedDB, no remembered file) |
 
 Undo / redo history is **not** persisted.
 
 If the app hits an unexpected error it shows a recovery screen with a reload
-button; the working copy in IndexedDB is not affected.
+button; what was already written to the file is not affected.

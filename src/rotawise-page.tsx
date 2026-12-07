@@ -10,18 +10,17 @@ import { useFileSystem } from '@/context/file-system-context';
 import { useScheduleWorker } from '@/hooks/use-schedule-worker';
 import { msg, useInfoBar, type InfoBarMessage } from '@/hooks/use-info-bar';
 import { useScheduleDocument, type ScheduleDocumentOptions } from '@/hooks/use-schedule-document';
-import { useDocumentPersistence } from '@/hooks/use-document-persistence';
+import { canonicalDocument, useDocumentPersistence } from '@/hooks/use-document-persistence';
 import { useUndoShortcuts } from '@/hooks/use-undo-shortcuts';
 import { useFileDrop } from '@/hooks/use-file-drop';
 import {
+  FileOpenElsewhereError,
   RotawiseFileError,
   buildAppFileData,
   deserializeAppFileData,
-  isEmptyAppFileData,
   makeEmptyAppFileData,
-  parseAppFileJson,
 } from '@/lib/schedule-storage';
-import { loadWorkingCopy, saveWorkingCopy } from '@/lib/browser-storage';
+import { deleteLegacyBrowserData, loadLegacyBrowserCopy } from '@/lib/legacy-browser-copy';
 import { computeScheduleWarnings } from '@/lib/schedule-warnings';
 import { findNearestWorkNeighbors, violatesMinInterval } from '@/lib/schedule-interval';
 import {
@@ -39,6 +38,7 @@ import { CommandBar } from '@/components/rotawise/command-bar';
 import { ScheduleWarningsBanner } from '@/components/rotawise/schedule-warnings-banner';
 import { ConfirmDialogs } from '@/components/rotawise/confirm-dialogs';
 import { FileSystemBanner } from '@/components/rotawise/file-system-banner';
+import { StartScreen } from '@/components/rotawise/start-screen';
 
 const DataInputForm = lazy(() => import('@/components/rotawise/data-input-form'));
 const ScheduleCalendarView = lazy(() => import('@/components/rotawise/schedule-calendar-view'));
@@ -93,16 +93,13 @@ export default function RotawisePage() {
   const {
     fileHandle,
     fileName,
-    persistenceMode,
     isFileSystemAccessSupported,
-    launchQueueData,
-    launchError,
-    clearLaunchQueueData,
     openFile,
+    openDroppedFile,
+    createFile,
     saveAsFile,
     saveToFile,
     requestWritePermission,
-    clearBinding,
   } = useFileSystem();
   const { messages, addMessage, dismissMessage } = useInfoBar();
 
@@ -158,7 +155,13 @@ export default function RotawisePage() {
     canRedo,
   } = useScheduleDocument({ onRosterSync: handleRosterSync });
 
-  const [isHydrated, setIsHydrated] = useState(false);
+  // A document is open in this tab (until then, the start screen).
+  const [docOpen, setDocOpen] = useState(false);
+  // Without a bound file (browsers without file access): the document as last
+  // opened or downloaded, to know whether there is anything to lose.
+  const [savedJson, setSavedJson] = useState<string | null>(null);
+  // Roster an earlier version kept in this browser, offered for recovery.
+  const [legacyCopy, setLegacyCopy] = useState<AppFileData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isExportingWord, setIsExportingWord] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>('config');
@@ -171,7 +174,7 @@ export default function RotawisePage() {
 
   const formRef = useRef<UseFormReturn<ScheduleFormValues> | null>(null);
   /** File dropped on the window while waiting for the "replace?" confirmation. */
-  const pendingDropRef = useRef<File | null>(null);
+  const pendingDropRef = useRef<{ file: File; handle: Promise<FileSystemHandle | null> | null } | null>(null);
 
   // ---------------------------------------------------------------- derived
 
@@ -197,13 +200,6 @@ export default function RotawisePage() {
 
   // ------------------------------------------------------------ persistence
 
-  const onBrowserPersistError = useCallback(
-    (err: unknown) => {
-      console.error('[Page] Browser persist failed:', err);
-      addMessage({ severity: 'error', title: msg('page.toast.errorPersistingState.title'), autoDismissMs: 5000 });
-    },
-    [addMessage],
-  );
   const onFilePersistError = useCallback(
     (err: unknown) => {
       console.error('[Page] Auto-save failed:', err);
@@ -214,12 +210,10 @@ export default function RotawisePage() {
 
   const persistence = useDocumentPersistence({
     data: fileData,
-    enabled: isHydrated,
+    enabled: docOpen,
     fileHandle,
-    fileName,
     saveToFile,
     requestWritePermission,
-    onBrowserError: onBrowserPersistError,
     onFileError: onFilePersistError,
   });
 
@@ -233,59 +227,63 @@ export default function RotawisePage() {
     [load],
   );
 
-  // Restore the working copy once.
+  // Earlier versions kept the roster in this browser: offer it once.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      try {
-        const copy = await loadWorkingCopy();
-        if (cancelled) return;
-        if (copy?.data) {
-          hydrateFromFileData(copy.data);
-          if (!isEmptyAppFileData(copy.data)) {
-            addMessage({
-              severity: 'success',
-              title: msg('page.toast.stateRestored.title'),
-              description: msg('page.toast.stateRestored.description'),
-              autoDismissMs: 3000,
-            });
-          }
-        }
-      } catch (err) {
-        console.error('[Page] Restore failed:', err);
-        addMessage({
-          severity: 'error',
-          title: msg('page.toast.errorRestoringState.title'),
-          description: msg('page.toast.errorRestoringState.description'),
-          autoDismissMs: 5000,
-        });
-      } finally {
-        if (!cancelled) setIsHydrated(true);
-      }
-    })();
+    void loadLegacyBrowserCopy().then((copy) => {
+      if (!cancelled) setLegacyCopy(copy);
+    });
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // File opened from the OS (PWA file handler).
-  useEffect(() => {
-    if (!isHydrated) return;
-    if (launchQueueData) {
-      hydrateFromFileData(launchQueueData);
-      clearLaunchQueueData();
-      addMessage({ severity: 'success', title: msg('file.opened'), autoDismissMs: 3000 });
-    } else if (launchError) {
-      addMessage({ severity: 'error', title: fileErrorText(launchError, t), autoDismissMs: 6000 });
-      clearLaunchQueueData();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [launchQueueData, launchError, isHydrated]);
 
   // ------------------------------------------------------------- file menu
 
-  const hasUserWork = useCallback(() => !isEmptyAppFileData(fileData), [fileData]);
+  /** No file to write to (browsers that can only download): edits since the last download. */
+  const hasUndownloadedWork = docOpen && !fileHandle && savedJson !== canonicalDocument(fileData);
+
+  /**
+   * Replacing the document (open, new) would lose edits. With a bound file,
+   * pending edits are written before the switch, so only a file that cannot
+   * be written to loses them.
+   */
+  const hasUnsavedWork = useCallback(
+    () => (fileHandle ? persistence.autoSaveBlocked : hasUndownloadedWork),
+    [fileHandle, persistence.autoSaveBlocked, hasUndownloadedWork],
+  );
+
+  // Warn before the tab closes with edits that are not in a file yet.
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!(fileHandle ? persistence.hasUnsavedChanges() : hasUndownloadedWork)) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [fileHandle, persistence, hasUndownloadedWork]);
+
+  /** Show `data`, which `handle` (if any) holds as it is. */
+  const showDocument = useCallback(
+    (data: AppFileData, handle: FileSystemFileHandle | null) => {
+      if (handle) persistence.markFileContent(handle, data);
+      hydrateFromFileData(data);
+      setSavedJson(canonicalDocument(data));
+      setDocOpen(true);
+    },
+    [hydrateFromFileData, persistence],
+  );
+
+  const fileErrorToast = useCallback(
+    (err: unknown) =>
+      addMessage({
+        severity: 'error',
+        title: err instanceof FileOpenElsewhereError ? msg('file.error.openElsewhere') : fileErrorText(err, t),
+        autoDismissMs: 8000,
+      }),
+    [addMessage, t],
+  );
 
   const performOpenFile = useCallback(async () => {
     // Flush pending edits to the current file, then keep quiet until the new
@@ -294,92 +292,120 @@ export default function RotawisePage() {
     try {
       const result = await openFile();
       if (!result) return;
-      hydrateFromFileData(result.data);
+      showDocument(result.data, result.handle);
       addMessage({ severity: 'success', title: msg('file.opened'), autoDismissMs: 3000 });
     } catch (err) {
-      addMessage({ severity: 'error', title: fileErrorText(err, t), autoDismissMs: 6000 });
+      fileErrorToast(err);
     } finally {
       persistence.resume();
     }
-  }, [persistence, openFile, hydrateFromFileData, addMessage, t]);
+  }, [persistence, openFile, showDocument, addMessage, fileErrorToast]);
 
   const performOpenDroppedFile = useCallback(
-    async (file: File) => {
-      let data: AppFileData;
-      try {
-        data = parseAppFileJson(await file.text());
-      } catch (err) {
-        addMessage({ severity: 'error', title: fileErrorText(err, t), autoDismissMs: 6000 });
-        return;
-      }
-      // A dropped file has no handle: unlink the current file first so the
-      // new document is never auto-saved over it.
+    async (file: File, handle: Promise<FileSystemHandle | null> | null) => {
       persistence.suspend();
       try {
-        await clearBinding();
-        hydrateFromFileData(data);
+        const result = await openDroppedFile(file, handle);
+        showDocument(result.data, result.handle);
         addMessage({ severity: 'success', title: msg('file.opened'), autoDismissMs: 3000 });
+      } catch (err) {
+        fileErrorToast(err);
       } finally {
         persistence.resume();
       }
     },
-    [persistence, clearBinding, hydrateFromFileData, addMessage, t],
+    [persistence, openDroppedFile, showDocument, addMessage, fileErrorToast],
   );
 
   const handleOpenFileRequest = useCallback(() => {
     pendingDropRef.current = null;
-    if (hasUserWork()) setShowOpenReplaceDialog(true);
+    if (hasUnsavedWork()) setShowOpenReplaceDialog(true);
     else void performOpenFile();
-  }, [hasUserWork, performOpenFile]);
+  }, [hasUnsavedWork, performOpenFile]);
 
-  useFileDrop((file) => {
+  useFileDrop((file, handle) => {
     if (isLoading) return;
-    if (hasUserWork()) {
-      pendingDropRef.current = file;
+    if (hasUnsavedWork()) {
+      pendingDropRef.current = { file, handle };
       setShowOpenReplaceDialog(true);
     } else {
-      void performOpenDroppedFile(file);
+      void performOpenDroppedFile(file, handle);
     }
   });
 
-  const resetToEmpty = useCallback(async () => {
-    persistence.cancelPending();
+  /** A new, empty document in a new file (asked for first). */
+  const startNewSchedule = useCallback(async () => {
+    const empty = makeEmptyAppFileData();
     persistence.suspend();
     try {
-      await clearBinding();
+      const created = await createFile(empty);
+      if (!created) return;
+      persistence.cancelPending();
+      if (created.handle) persistence.markFileContent(created.handle, empty);
       reset();
       setActiveTab('config');
       setCalendarFilters([]);
-      await saveWorkingCopy(makeEmptyAppFileData(), { mode: 'browser', fileName: null });
+      setSavedJson(canonicalDocument(empty));
+      setDocOpen(true);
+    } catch (err) {
+      fileErrorToast(err);
     } finally {
       persistence.resume();
     }
-  }, [persistence, clearBinding, reset]);
+  }, [persistence, createFile, reset, fileErrorToast]);
 
   const handleNewScheduleRequest = useCallback(() => {
-    if (hasUserWork() || fileHandle) setShowNewScheduleDialog(true);
-    else void resetToEmpty();
-  }, [hasUserWork, fileHandle, resetToEmpty]);
+    if (hasUnsavedWork()) setShowNewScheduleDialog(true);
+    else void startNewSchedule();
+  }, [hasUnsavedWork, startNewSchedule]);
 
   const handleSaveToFile = useCallback(async () => {
     try {
       const result = await saveAsFile(fileData);
       if (!result) return;
+      if (result.handle) persistence.markFileContent(result.handle, fileData);
+      if (result.downloaded) setSavedJson(canonicalDocument(fileData));
       addMessage({
         severity: 'success',
-        title: result.downloaded ? t('file.downloaded') : t('file.savedSuccessfully'),
+        title: result.downloaded ? msg('file.downloaded') : msg('file.savedSuccessfully'),
         autoDismissMs: 3000,
       });
-    } catch {
-      addMessage({ severity: 'error', title: msg('file.createError'), autoDismissMs: 5000 });
+    } catch (err) {
+      if (err instanceof FileOpenElsewhereError) fileErrorToast(err);
+      else addMessage({ severity: 'error', title: msg('file.createError'), autoDismissMs: 5000 });
     }
-  }, [saveAsFile, fileData, addMessage, t]);
+  }, [saveAsFile, fileData, addMessage, fileErrorToast, persistence]);
 
   const handleReactivateAutoSave = useCallback(async () => {
     if (await persistence.reactivate()) {
       addMessage({ severity: 'success', title: msg('file.autoSaveResumed'), autoDismissMs: 3000 });
     }
   }, [persistence, addMessage]);
+
+  // The roster an earlier version left in this browser: put it in a file, or drop it.
+  const handleRecoverLegacy = useCallback(async () => {
+    if (!legacyCopy) return;
+    try {
+      const created = await createFile(legacyCopy);
+      if (!created) return;
+      showDocument(legacyCopy, created.handle);
+      if (!created.handle) {
+        // No file access in this browser: hand it over as a download.
+        const saved = await saveAsFile(legacyCopy);
+        if (saved?.downloaded) setSavedJson(canonicalDocument(legacyCopy));
+      }
+      await deleteLegacyBrowserData();
+      setLegacyCopy(null);
+      addMessage({ severity: 'success', title: msg('start.legacy.recovered'), autoDismissMs: 4000 });
+    } catch (err) {
+      fileErrorToast(err);
+    }
+  }, [legacyCopy, createFile, showDocument, saveAsFile, addMessage, fileErrorToast]);
+
+  const handleDiscardLegacy = useCallback(async () => {
+    await deleteLegacyBrowserData();
+    setLegacyCopy(null);
+  }, []);
 
   // -------------------------------------------------------------- generate
 
@@ -604,7 +630,7 @@ export default function RotawisePage() {
     addMessage({ severity: 'info', title: msg('page.toast.redone'), autoDismissMs: 2000 });
   }, [isBusy, redo, addMessage]);
 
-  useUndoShortcuts(handleUndo, handleRedo, isHydrated);
+  useUndoShortcuts(handleUndo, handleRedo, docOpen);
 
   // ----------------------------------------------------------------- export
 
@@ -643,17 +669,13 @@ export default function RotawisePage() {
 
   // ----------------------------------------------------------------- render
 
-  if (!isHydrated) {
-    return <Spinner className="min-h-screen items-center bg-background py-0" />;
-  }
-
   const hasScheduleEntries = !!schedule && schedule.entries.length > 0;
   const hasDoctors = doctors.some((d) => d.name.trim());
   // A schedule tab can be left selected after an undo removes the schedule.
   const visibleTab: AppTab = !schedule && activeTab !== 'config' ? 'config' : activeTab;
 
   const navItems = [
-    { id: 'config' as const, icon: Users, labelKey: 'nav.config' as const },
+    { id: 'config' as const, icon: Users, labelKey: 'nav.config' as const, disabled: !docOpen },
     { id: 'calendar' as const, icon: CalendarDays, labelKey: 'nav.calendar' as const, disabled: !schedule },
     { id: 'weekly' as const, icon: BarChart2, labelKey: 'nav.weeklySummary' as const, disabled: !hasScheduleEntries },
     { id: 'monthly' as const, icon: LayoutGrid, labelKey: 'nav.monthlySummary' as const, disabled: !hasScheduleEntries },
@@ -667,9 +689,11 @@ export default function RotawisePage() {
         <div className="app-body">
           <CommandBar
             fileName={fileName}
-            persistenceMode={persistenceMode}
+            canAutoSave={isFileSystemAccessSupported}
+            hasDocument={docOpen}
+            unsaved={docOpen && !fileHandle && savedJson !== canonicalDocument(fileData)}
             autoSaveBlocked={persistence.autoSaveBlocked}
-            canGenerate={hasDoctors}
+            canGenerate={docOpen && hasDoctors}
             canUndo={canUndo}
             canRedo={canRedo}
             hasSchedule={!!schedule}
@@ -700,8 +724,20 @@ export default function RotawisePage() {
 
           <main className="app-main">
             <h1 className="sr-only">{t('meta.title')}</h1>
+            {!docOpen && (
+              <StartScreen
+                canAutoSave={isFileSystemAccessSupported}
+                hasLegacyCopy={Boolean(legacyCopy)}
+                onNew={() => void startNewSchedule()}
+                onOpen={() => void performOpenFile()}
+                onRecoverLegacy={() => void handleRecoverLegacy()}
+                onDiscardLegacy={() => void handleDiscardLegacy()}
+              />
+            )}
             {/* The roster form stays mounted so its state survives tab changes. */}
-            <div className={cn('p-4 md:p-6 w-full max-w-5xl mx-auto', visibleTab !== 'config' && 'hidden')}>
+            <div
+              className={cn('p-4 md:p-6 w-full max-w-5xl mx-auto', (visibleTab !== 'config' || !docOpen) && 'hidden')}
+            >
               <Suspense fallback={<Spinner />}>
                 <DataInputForm
                   key={formSeed.key}
@@ -769,13 +805,13 @@ export default function RotawisePage() {
         onShowRegenerateChange={setShowRegenerateDialog}
         onConfirmNewSchedule={() => {
           setShowNewScheduleDialog(false);
-          void resetToEmpty();
+          void startNewSchedule();
         }}
         onConfirmOpenReplace={() => {
           const dropped = pendingDropRef.current;
           pendingDropRef.current = null;
           setShowOpenReplaceDialog(false);
-          if (dropped) void performOpenDroppedFile(dropped);
+          if (dropped) void performOpenDroppedFile(dropped.file, dropped.handle);
           else void performOpenFile();
         }}
         onConfirmClearDoctors={handleClearDoctorDetails}

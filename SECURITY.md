@@ -29,15 +29,14 @@ any public disclosure so a fix can land.
 Rota-Wise is a **fully client-side** application. There is no application
 server, no account system, and no telemetry.
 
-Schedule data lives in:
+Schedule data lives only in the `.rw` file on the user's disk (written through
+the File System Access API, or downloaded). The browser keeps no copy between
+visits; earlier versions' IndexedDB copy is deleted once the user saves or
+discards it.
 
-- The browser's IndexedDB (`rotawise` database) as a working copy
-- An optional `.rw` file on the user's disk (File System Access API, or a
-  download)
-
-A hosted deployment still serves static assets. Anyone who can open the app in
-a browser can see whatever schedule is stored **in that browser profile**. Treat
-shared or public computers accordingly.
+A hosted deployment still serves static assets. The `.rw` files themselves are
+as private as the folder they are saved in: treat shared or public computers
+accordingly.
 
 See [docs/privacy.md](docs/privacy.md) for the full data-handling description.
 
@@ -45,6 +44,6 @@ See [docs/privacy.md](docs/privacy.md) for the full data-handling description.
 
 - This is **not** a certified medical device. Generated rotas must be reviewed
   by the people who use them.
-- The service worker caches static assets for offline use. It does not sync
-  roster data to any remote store.
+- There is no service worker (only a clean-up one that removes the worker of
+  earlier versions). Nothing syncs roster data to any remote store.
 - Word export (`.docx`) is generated locally in the browser.

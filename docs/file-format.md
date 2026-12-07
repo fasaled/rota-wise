@@ -1,7 +1,7 @@
 # File format (`.rw`)
 
 Rota-Wise stores a roster as UTF-8 JSON with the extension `.rw`. The MIME type
-used by the PWA file handler is `application/x-rotawise`.
+used in the file pickers is `application/x-rotawise`.
 
 Legacy `.json` files with the same shape are accepted on open. On Chromium, a
 successful open of `.json` prompts **Save As** `.rw`.
@@ -202,13 +202,10 @@ table in the same PR.
 
 ---
 
-## IndexedDB working copy
+## No copy in the browser
 
-Not a second format. The same `AppFileData` object is stored under:
-
-- Database: `rotawise`
-- Store: `kv`
-- Key: `workingCopy`
-
-alongside session metadata (`mode: "browser" | "file"`, `fileName`).
-A file handle, when the API exists, is stored under `fileHandle`.
+The `.rw` file is the only place a roster is stored. Versions before 2026-12
+also kept the same `AppFileData` in IndexedDB (database `rotawise`, store `kv`,
+key `workingCopy`, plus a `fileHandle`). The app now only reads that copy once,
+to offer saving it to a file from the start screen, and then deletes the
+database (`src/lib/legacy-browser-copy.ts`).

@@ -41,6 +41,14 @@ export class RotawiseFileError extends Error {
 }
 
 /** Thrown when the bound file cannot be written because permission was not granted. */
+/** The chosen file is already open (and auto-saved) in another tab of this browser. */
+export class FileOpenElsewhereError extends Error {
+  constructor() {
+    super('The file is open in another tab');
+    this.name = 'FileOpenElsewhereError';
+  }
+}
+
 export class FilePermissionError extends Error {
   constructor() {
     super('Write permission to the bound file was not granted');

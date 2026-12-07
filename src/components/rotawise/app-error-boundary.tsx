@@ -42,8 +42,8 @@ function ErrorScreen({ error }: { error: Error }) {
 
 /**
  * Last line of defence: a render error anywhere below shows a recoverable
- * screen instead of unmounting the whole app. The working copy in IndexedDB is
- * untouched, so reloading restores the last saved state.
+ * screen instead of unmounting the whole app. What was auto-saved to the file
+ * is untouched; reloading and opening the file again recovers it.
  */
 export class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, State> {
   state: State = { error: null };

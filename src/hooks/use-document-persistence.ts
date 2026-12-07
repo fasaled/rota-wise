@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppFileData } from '@/lib/types';
-import { saveWorkingCopy } from '@/lib/browser-storage';
 import {
   FilePermissionError,
   buildAppFileData,
@@ -12,14 +11,14 @@ import { useDebouncedCallback } from '@/hooks/use-debounced-callback';
 const PERSIST_DEBOUNCE_MS = 500;
 
 /** A document in the app's own normal form, to compare two of them. */
-function canonical(data: AppFileData): string {
+export function canonicalDocument(data: AppFileData): string {
   return JSON.stringify(buildAppFileData(deserializeAppFileData(data)));
 }
 
 /** What the bound file holds, in normal form; null if it cannot be read or parsed. */
 async function readCanonical(handle: FileSystemFileHandle): Promise<string | null> {
   try {
-    return canonical(parseAppFileJson(await (await handle.getFile()).text()));
+    return canonicalDocument(parseAppFileJson(await (await handle.getFile()).text()));
   } catch {
     return null;
   }
@@ -28,36 +27,34 @@ async function readCanonical(handle: FileSystemFileHandle): Promise<string | nul
 interface Options {
   /** Current document, already serialized. */
   data: AppFileData;
-  /** False until the initial restore has finished. */
+  /** False while no document is open. */
   enabled: boolean;
   fileHandle: FileSystemFileHandle | null;
-  fileName: string | null;
   saveToFile: (data: AppFileData) => Promise<void>;
   requestWritePermission: () => Promise<boolean>;
-  onBrowserError: (err: unknown) => void;
   onFileError: (err: unknown) => void;
 }
 
 /**
- * Keeps the IndexedDB working copy (always) and the bound `.rw` file (when
- * there is one) in sync with the document, debounced.
+ * Auto-saves the document to its bound `.rw` file, debounced. The file is the
+ * only place the document is kept: nothing is stored in the browser.
  *
+ * - The file is only written when the document differs from what is in it
+ *   (read once per binding, in normal form): opening a file does not rewrite
+ *   it, however soon after opening the first change comes.
  * - `suspend()` / `resume()` bracket operations that swap the document and
  *   the file binding (open, drop, new) so a stale document is never written
  *   into a newly bound file.
- * - The file is only written when the document differs from what is in it:
- *   opening a file (or restoring the session) does not rewrite it.
- * - If the browser has revoked write access, auto-save to the file pauses
+ * - If the browser has revoked write access, auto-save pauses
  *   (`autoSaveBlocked`) until `reactivate()` is called from a user gesture.
+ * - `hasUnsavedChanges()` says whether closing the tab now would lose edits.
  */
 export function useDocumentPersistence({
   data,
   enabled,
   fileHandle,
-  fileName,
   saveToFile,
   requestWritePermission,
-  onBrowserError,
   onFileError,
 }: Options) {
   const [autoSaveBlocked, setAutoSaveBlocked] = useState(false);
@@ -78,35 +75,35 @@ export function useDocumentPersistence({
     setBlocked(false);
   }, [fileHandle, setBlocked]);
 
-  // What the bound file holds, in normal form. Read from the file itself the
-  // first time a binding is used, so an edit made the instant a file is
-  // opened (or the session restored) is never mistaken for its content.
+  // What the bound file holds, in normal form (null until read).
   const fileContent = useRef<{ handle: FileSystemFileHandle | null; json: string | null }>({ handle: null, json: null });
+  // A change is waiting for the debounce or being written.
+  const pendingRef = useRef(false);
 
   const persist = useDebouncedCallback(async (doc: AppFileData, handle: FileSystemFileHandle | null) => {
-    if (suspendedRef.current) return;
-    try {
-      await saveWorkingCopy(doc, { mode: handle ? 'file' : 'browser', fileName });
-    } catch (err) {
-      onBrowserError(err);
+    if (suspendedRef.current || !handle || blockedRef.current) {
+      pendingRef.current = false;
+      return;
     }
-    if (!handle || blockedRef.current) return;
-    const json = canonical(doc);
-    if (fileContent.current.handle !== handle) {
-      fileContent.current = { handle, json: await readCanonical(handle) };
-    }
-    if (fileContent.current.json === json) return;
     try {
+      const json = canonicalDocument(doc);
+      if (fileContent.current.handle !== handle) {
+        fileContent.current = { handle, json: await readCanonical(handle) };
+      }
+      if (fileContent.current.json === json) return;
       await saveToFile(doc);
       fileContent.current = { handle, json };
     } catch (err) {
       if (err instanceof FilePermissionError) setBlocked(true);
       else onFileError(err);
+    } finally {
+      pendingRef.current = false;
     }
   }, PERSIST_DEBOUNCE_MS);
 
   useEffect(() => {
-    if (!enabled || suspendedRef.current) return;
+    if (!enabled || suspendedRef.current || !fileHandle) return;
+    pendingRef.current = true;
     persist(data, fileHandle);
   }, [data, fileHandle, enabled, persist]);
 
@@ -135,6 +132,20 @@ export function useDocumentPersistence({
     suspendedRef.current = false;
   }, []);
 
+  /** `handle` holds `doc` (just read from it or written to it): no need to read it again. */
+  const markFileContent = useCallback((handle: FileSystemFileHandle, doc: AppFileData) => {
+    fileContent.current = { handle, json: canonicalDocument(doc) };
+  }, []);
+
+  /** The bound file is behind the document: an edit waits, is being written, or cannot be. */
+  const hasUnsavedChanges = useCallback(() => {
+    if (!fileHandle) return false;
+    if (blockedRef.current) return true;
+    const known = fileContent.current;
+    if (known.handle === fileHandle && known.json !== null) return known.json !== canonicalDocument(latest.current);
+    return pendingRef.current;
+  }, [fileHandle]);
+
   /** Ask for write access again (needs a user gesture) and save immediately. */
   const reactivate = useCallback(async (): Promise<boolean> => {
     const granted = await requestWritePermission();
@@ -142,7 +153,7 @@ export function useDocumentPersistence({
     setBlocked(false);
     try {
       await saveToFile(latest.current);
-      fileContent.current = { handle: fileHandle, json: canonical(latest.current) };
+      fileContent.current = { handle: fileHandle, json: canonicalDocument(latest.current) };
     } catch (err) {
       if (err instanceof FilePermissionError) setBlocked(true);
       else onFileError(err);
@@ -151,5 +162,13 @@ export function useDocumentPersistence({
     return true;
   }, [requestWritePermission, saveToFile, setBlocked, onFileError, fileHandle]);
 
-  return { autoSaveBlocked, suspend, resume, reactivate, cancelPending: persist.cancel };
+  return {
+    autoSaveBlocked,
+    suspend,
+    resume,
+    reactivate,
+    hasUnsavedChanges,
+    markFileContent,
+    cancelPending: persist.cancel,
+  };
 }

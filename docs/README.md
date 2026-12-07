@@ -8,7 +8,7 @@ All project documentation is in English.
 | [architecture.md](architecture.md) | Module map and architectural decisions |
 | [usability.md](usability.md) | Why the UI behaves as it does |
 | [ui-reference.md](ui-reference.md) | Current screens, controls, and interactions |
-| [file-format.md](file-format.md) | `.rw` JSON shape, migrations, IndexedDB |
+| [file-format.md](file-format.md) | `.rw` JSON shape, migrations |
 | [privacy.md](privacy.md) | What the app stores and what it does not send |
 
 Contributor-facing files at the repository root:

@@ -7,6 +7,7 @@ import {
   goToTab,
   navButton,
   waitForSavedFileMatching,
+  startNewSchedule,
 } from './helpers';
 
 /** Dr. Ada works on 1 Oct; Dr. Bob and Dr. Cy are free. */
@@ -244,14 +245,13 @@ test.describe('Functional review 2026-12-07', () => {
   test('Generate clicked before the roster form has loaded still generates', async ({ page }) => {
     test.setTimeout(45_000);
     await mockFileSystemAccess(page, JSON.parse(octoberFile()));
-    await openAppAndLoadFile(page);
-    await page.waitForTimeout(1000);
-    // Next visit: the form's code arrives late, as on a slow connection.
+    // The form's code arrives late, as on a slow connection.
     await page.route('**/data-input-form.tsx*', async (route) => {
-      await new Promise((r) => setTimeout(r, 1500));
+      await new Promise((r) => setTimeout(r, 2500));
       await route.continue();
     });
-    await page.reload();
+    await page.goto('/');
+    await openFileFromMenu(page);
     const generate = page.getByRole('button', { name: 'Generate schedule' });
     await expect(generate).toBeEnabled({ timeout: 15_000 });
     await generate.click();
@@ -318,12 +318,10 @@ test.describe('Functional review 2026-12-07', () => {
   test('a toast on screen follows a language switch; month arrows are translated', async ({ page }) => {
     await mockFileSystemAccess(page, JSON.parse(octoberFile()));
     await openAppAndLoadFile(page);
-    await page.waitForTimeout(1000);
-    await page.reload();
-    await expect(page.getByText('Session restored')).toBeVisible();
+    await expect(page.getByText('File opened')).toBeVisible();
     await page.getByRole('button', { name: 'English' }).click();
     await page.getByRole('menuitem', { name: 'Español' }).click();
-    await expect(page.getByText('Sesión restaurada')).toBeVisible();
+    await expect(page.getByText('Fichero abierto')).toBeVisible();
 
     await navButton(page, 'Planilla').click();
     await page.locator('#schedule-period').click();
@@ -468,8 +466,9 @@ test.describe('Starting from scratch', () => {
   test('typing a roster enables Generate, which points at the missing period and then works', async ({ page }) => {
     test.setTimeout(45_000);
     const errors = collectPageErrors(page);
+    await mockFileSystemAccess(page, JSON.parse(octoberFile()));
     await page.goto('/?lang=en');
-    await page.locator('aside.app-sidebar').waitFor({ state: 'visible', timeout: 15_000 });
+    await startNewSchedule(page);
 
     const generate = page.getByRole('button', { name: 'Generate schedule' });
     await expect(generate).toBeDisabled();
