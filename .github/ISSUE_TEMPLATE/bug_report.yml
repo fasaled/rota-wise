@@ -32,7 +32,7 @@ body:
         - Scheduler / constraints
         - Calendar / editing
         - Units / coverage
-        - Save / load / PWA
+        - Save / load
         - Export (Word)
         - i18n / theme
         - Docs

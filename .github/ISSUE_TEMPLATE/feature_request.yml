@@ -24,7 +24,7 @@ body:
         - Scheduler / constraints
         - Calendar / editing
         - Units / coverage
-        - Save / load / PWA
+        - Save / load
         - Export
         - i18n
         - Docs / DX

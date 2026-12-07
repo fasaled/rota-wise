@@ -52,8 +52,8 @@ bun run e2e
   behind `React.lazy` / dynamic `import()`.
 - **Tests.** Algorithm, storage, warnings, and hooks live in `src/__tests__/`.
   UI components are not unit-tested; journeys belong in `e2e/`.
-- **Do not commit** generated PWA files (`public/sw.js`, `public/workbox-*.js`),
-  `dist/`, or `.env*` files.
+- **Do not commit** `dist/` or `.env*` files. `public/sw.js` is the committed
+  clean-up worker for browsers that installed the old PWA; keep it as it is.
 
 ## Documentation
 
