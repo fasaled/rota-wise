@@ -57,7 +57,7 @@ The active tab carries `aria-current="page"`.
 **File menu** (command bar, left): New schedule, Open, Save to file / Save as.
 
 - **New schedule** — confirm, then clear roster, calendar, undo history, IndexedDB copy, and unbind any handle (disk file is not deleted).
-- **Open** — File System Access picker when available, otherwise `<input type="file">`. Confirms if the current copy is not empty. Opening binds the file but does not write to it: it is written on the first change. A `.rw` file can also be **dropped** anywhere on the window (same confirmation).
+- **Open** — File System Access picker when available, otherwise `<input type="file">`. Confirms if the current copy is not empty. Opening binds the file but does not write to it: auto-save compares the document with what the file actually holds (read once per binding, in normal form) and writes only when they differ, however soon after opening the first change comes. A `.rw` file can also be **dropped** anywhere on the window (same confirmation).
 - A file that is not valid (not JSON, not a Rotawise file, written by a newer version, or with unreadable data) is rejected with a specific message and the current roster is left untouched.
 - **Save to file** — Chromium: save picker, bind handle, later edits auto-save. Other browsers: download `.rw`, stay in browser-only mode.
 
@@ -78,7 +78,7 @@ Right, all `size="sm"`. Busy state (generating or exporting) disables actions.
 | Button | Enabled when | Action |
 |---|---|---|
 | Generate | At least one named doctor, not busy | Validates the roster form. If something is missing, switches to Roster, scrolls to the first field with an error and shows a toast. Otherwise runs the worker; if pinned entries exist, asks Keep pinned / From scratch. This is the only Generate button. |
-| Undo | History non-empty, not busy | Restores the previous snapshot. Also `Ctrl/Cmd+Z`. Roster edits are not in history: free days and pre-assigned dates changed on the Roster tab since that snapshot are applied again to the restored calendar. A step that would change nothing on screen (a later roster edit already reverted it) is skipped. |
+| Undo | History non-empty, not busy | Restores the previous snapshot. Also `Ctrl/Cmd+Z`. Roster edits are not in history: free days and pre-assigned dates changed on the Roster tab since that snapshot are applied again to the restored calendar. A step that would change nothing on screen (a later roster edit already reverted it) is skipped, and Undo / Redo are disabled when only such steps are left. |
 | Redo | Something was undone, not busy | Re-applies it. Also `Ctrl/Cmd+Shift+Z` or `Ctrl+Y`. |
 | Export | A schedule exists | Menu → “Export as Word”: lazy-imports `export-word.ts`, downloads `.docx`. |
 | Clear doctors | Doctors exist | Confirmation, then empties the doctor list (undoable). |
@@ -121,7 +121,7 @@ plus coverage warnings (`warnings.postCallUncovered`).
 
 | Field | Control | Default | Validation |
 |---|---|---|---|
-| Start / end dates | Popover calendar (range, two months) | — | Required; end ≥ start. With a period already set, the first click starts a new one (it does not stretch the old one) |
+| Start / end dates | Popover calendar (range, two months) | — | Required; end ≥ start. Each time the picker is opened, the first click starts a new period (it never stretches the old or a half-chosen one); the second click ends it |
 | Min interval | number | 1 | 0–30 |
 | Monthly shift limit | number | empty | 0–31, optional |
 | Strict limit | checkbox | off | When on, the generator never exceeds the monthly limit, even if a day stays unassigned |
@@ -159,8 +159,9 @@ and fields used normally. Each card:
 - Free dates / Pre-assigned dates / Excluded dates — buttons opening a
   multi-select calendar limited to `[startDate, endDate]`. Shift+click selects
   a range. The button counts the dates inside the period; dates left from an
-  earlier period have no effect and are shown apart (“N more outside the
-  period”) with a button to remove them.
+  earlier period are shown apart (“N more outside the period”) with a button
+  to remove them. While the calendar still shows the earlier period, removing
+  them also removes those free days from it, like any roster edit.
 - Optional cover-assignment rows: destination unit + date range.
 
 “Add doctor” appends a card. Validation messages appear under the field they
@@ -203,8 +204,10 @@ Title “Generated schedule”. Controls:
 
 - Filter bar (`CalendarFilterBar`) — additive filters by doctor and/or
   assignment type (Work, Free, Pre-assigned, Excluded). Its menu opens on
-  focus, its options are reached with ↓ / ↑ (not Tab), Escape closes it and
-  leaving the field (Tab or a click elsewhere) closes it too.
+  focus, its options are reached with ↓ / ↑ (not Tab; in the Doctor list ↓
+  from the search goes to the first doctor), Backspace on an empty search goes
+  back a level, Escape closes it, and it closes as soon as the focus leaves the
+  field and the menu.
 - Previous / next month.
 - Fix / Unfix month — pins or unpins all Work and Pre-assigned entries in the
   visible month. Vacations/free days and Off are unchanged.
@@ -264,6 +267,9 @@ included. Disabled while a doctor filter is active (info-bar hint).
 | Cell with a shift | Swap; each day keeps its own pin |
 | Either doctor would work two days in a row | Blocked, error toast |
 | Free / excluded day for either doctor | Applied, warning toast |
+
+Screen readers hear the drag in the app's language, with the doctor and the
+dates (“Moving Dr. Ada's shift on …”, “… dropped on …”).
 
 ### 6.5 Other clicks
 

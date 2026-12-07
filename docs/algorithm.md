@@ -364,7 +364,7 @@ Returned alongside the schedule. The UI translates `key` via i18n.
 | Key | When |
 |---|---|
 | `warnings.multiplePreAssignedInput` | Two or more doctors list the same date in `preAssignedWorkDates` |
-| `warnings.uncoveredDay` | Auto-assignment failed and at least one doctor could in principle be assigned |
+| `warnings.uncoveredDay` | A day of the period has no shift (the generator could not fill it, or it was emptied by hand) and at least one doctor could in principle be assigned |
 
 ### 8.2 `analyzeBrokenConstraints`
 

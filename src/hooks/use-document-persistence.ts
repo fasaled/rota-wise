@@ -1,10 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppFileData } from '@/lib/types';
 import { saveWorkingCopy } from '@/lib/browser-storage';
-import { FilePermissionError } from '@/lib/schedule-storage';
+import {
+  FilePermissionError,
+  buildAppFileData,
+  deserializeAppFileData,
+  parseAppFileJson,
+} from '@/lib/schedule-storage';
 import { useDebouncedCallback } from '@/hooks/use-debounced-callback';
 
 const PERSIST_DEBOUNCE_MS = 500;
+
+/** A document in the app's own normal form, to compare two of them. */
+function canonical(data: AppFileData): string {
+  return JSON.stringify(buildAppFileData(deserializeAppFileData(data)));
+}
+
+/** What the bound file holds, in normal form; null if it cannot be read or parsed. */
+async function readCanonical(handle: FileSystemFileHandle): Promise<string | null> {
+  try {
+    return canonical(parseAppFileJson(await (await handle.getFile()).text()));
+  } catch {
+    return null;
+  }
+}
 
 interface Options {
   /** Current document, already serialized. */
@@ -59,8 +78,9 @@ export function useDocumentPersistence({
     setBlocked(false);
   }, [fileHandle, setBlocked]);
 
-  // What the bound file holds, serialized: the first document seen after a new
-  // binding is the one that was just read from (or written to) that file.
+  // What the bound file holds, in normal form. Read from the file itself the
+  // first time a binding is used, so an edit made the instant a file is
+  // opened (or the session restored) is never mistaken for its content.
   const fileContent = useRef<{ handle: FileSystemFileHandle | null; json: string | null }>({ handle: null, json: null });
 
   const persist = useDebouncedCallback(async (doc: AppFileData, handle: FileSystemFileHandle | null) => {
@@ -71,10 +91,9 @@ export function useDocumentPersistence({
       onBrowserError(err);
     }
     if (!handle || blockedRef.current) return;
-    const json = JSON.stringify(doc);
+    const json = canonical(doc);
     if (fileContent.current.handle !== handle) {
-      fileContent.current = { handle, json };
-      return;
+      fileContent.current = { handle, json: await readCanonical(handle) };
     }
     if (fileContent.current.json === json) return;
     try {
@@ -123,7 +142,7 @@ export function useDocumentPersistence({
     setBlocked(false);
     try {
       await saveToFile(latest.current);
-      fileContent.current = { handle: fileHandle, json: JSON.stringify(latest.current) };
+      fileContent.current = { handle: fileHandle, json: canonical(latest.current) };
     } catch (err) {
       if (err instanceof FilePermissionError) setBlocked(true);
       else onFileError(err);

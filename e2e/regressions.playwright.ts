@@ -198,6 +198,8 @@ test.describe('Pins and pre-assignments', () => {
     await expect(page.getByRole('button', { name: /^Dr\. Bob, shift on .*October 6/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Unpin the shift on .*October 6/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Pin the shift on .*October 20/ })).toBeAttached();
+    // A screen reader hears the move in the app's language, with names and dates.
+    await expect(page.getByText(/^Dr\. Ada's shift on .*October 6.* dropped on .*October 20/)).toHaveCount(1);
 
     await waitForSavedFileMatching(page, (file) => {
       const on = (day: string) => file.schedule.entries.find((e) => e.date === day && e.assignment === 'Work');
@@ -268,12 +270,33 @@ test.describe('Functional review 2026-12-07', () => {
     await expect(page.getByRole('button', { name: 'Next month' })).toBeVisible();
     // Two months are shown (October, November): pick 9 → 20 November.
     await page.getByRole('gridcell', { name: '9', exact: true }).last().click();
-    await page.getByRole('gridcell', { name: '20', exact: true }).last().click();
+    // The old period is no longer drawn as selected.
+    await expect(page.locator('#schedule-period')).toHaveText(/Nov 9, 2026 → …/);
+    await expect(page.locator('[aria-selected="true"]')).toHaveCount(1);
+    // The picker now starts at November.
+    await page.getByRole('gridcell', { name: '20', exact: true }).first().click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#schedule-period')).toHaveText(/Nov 9, 2026 → Nov 20, 2026/);
+
+    // A half-chosen period left behind: reopening and picking start and end, in order, gives that period.
+    await page.locator('#schedule-period').click();
+    await page.getByRole('gridcell', { name: '16', exact: true }).first().click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#schedule-period')).toHaveText(/Nov 16, 2026 → …/);
+    await page.locator('#schedule-period').click();
+    await page.getByRole('gridcell', { name: '10', exact: true }).first().click();
+    await page.getByRole('gridcell', { name: '25', exact: true }).first().click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#schedule-period')).toHaveText(/Nov 10, 2026 → Nov 25, 2026/);
+    // Back to the November period for the rest of the test.
+    await page.locator('#schedule-period').click();
+    await page.getByRole('gridcell', { name: '9', exact: true }).first().click();
+    await page.getByRole('gridcell', { name: '20', exact: true }).first().click();
     await page.keyboard.press('Escape');
     await expect(page.locator('#schedule-period')).toHaveText(/Nov 9, 2026 → Nov 20, 2026/);
 
     // Dr. Ada's pre-assignment on 1 Oct is now outside the period.
-    await expect(page.getByText('1 more outside the period (no effect)')).toBeVisible();
+    await expect(page.getByText('1 more outside the period')).toBeVisible();
     await page.getByRole('button', { name: 'Remove them' }).click();
     await expect(page.getByText(/outside the period/)).toHaveCount(0);
     await waitForSavedFileMatching(page, (file) =>
@@ -385,6 +408,19 @@ test.describe('Keyboard', () => {
     await page.keyboard.press('Escape');
     await expect(filter).toBeFocused();
     await expect(doctorOption).toHaveCount(0);
+
+    // Doctor sub-menu: ↓ from its search goes to the first doctor (not "Back"),
+    // and the options hold no nested buttons.
+    await page.keyboard.press('ArrowDown');
+    await expect(doctorOption).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('textbox', { name: 'Search doctors' })).toBeFocused();
+    await expect(page.locator('button button')).toHaveCount(0);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('button', { name: 'Dr. Ada', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: /^Remove filter|Dr\. Ada/ }).first()).toBeVisible();
+    await page.keyboard.press('Escape');
 
     await filter.blur();
     await filter.focus();

@@ -153,7 +153,7 @@
   "theme.dark": "Oscuro",
   "theme.system": "Sistema",
   "warnings.multiplePreAssignedInput": "Múltiples doctores ({doctors}) están preasignados a la misma fecha del calendario: {date}. Por favor revise.",
-  "warnings.uncoveredDay": "No se pudo asignar ningún médico al {date} por las restricciones (p. ej., descanso mínimo, días libres o cobertura de unidad). El día queda sin guardia.",
+  "warnings.uncoveredDay": "El {date} no tiene guardia. Asigna un médico en el calendario o vuelve a generar.",
   "warnings.consecutiveDays": "{doctor} tiene guardia dos días seguidos: {date1} y {date2}. Nadie puede hacer guardia dos días seguidos.",
   "warnings.brokenMinInterval": "{doctor} tiene solo {interval} día(s) de descanso entre las guardias del {date1} y del {date2} (mínimo: {required}).",
   "warnings.workOnFreeDay": "{doctor} tiene guardia en un día libre: {date}.",
@@ -283,6 +283,11 @@
   "warnings.preAssignmentUncovered": "{doctor} está preasignado el {date} en la planilla, pero ese día no tiene guardia en el calendario.",
   "calendar.nav.previousMonth": "Mes anterior",
   "calendar.nav.nextMonth": "Mes siguiente",
-  "form.datesOutsidePeriod": "{count} más fuera del periodo (sin efecto)",
-  "form.datesOutsidePeriod.remove": "Quitarlas"
+  "form.datesOutsidePeriod": "{count} más fuera del periodo",
+  "form.datesOutsidePeriod.remove": "Quitarlas",
+  "calendar.dnd.instructions": "Arrastra con el ratón para mover o intercambiar esta guardia, o pulsa Intro para cambiarla con el selector de médicos.",
+  "calendar.dnd.start": "Moviendo la guardia de {doctor} del {date}.",
+  "calendar.dnd.over": "Sobre el {date}.",
+  "calendar.dnd.end": "Guardia de {doctor} del {date} soltada en el {target}.",
+  "calendar.dnd.cancel": "Movimiento cancelado."
 }

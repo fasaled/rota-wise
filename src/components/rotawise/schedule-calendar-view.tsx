@@ -263,6 +263,36 @@ export default function ScheduleCalendarView({
     onToggleFreeDay,
   };
 
+  // What a screen reader hears while a shift is dragged (dnd-kit's defaults are
+  // English and name internal ids).
+  const dndAccessibility = useMemo(() => {
+    const day = (date: unknown) =>
+      date instanceof Date ? format(date, 'PPPP', { locale: currentDateFnsLocale }) : '';
+    const shift = (data: unknown) => {
+      const entry = (data as { entry?: ScheduleEntry } | undefined)?.entry;
+      return {
+        doctor: entry ? (doctorMap.get(entry.doctorId)?.name ?? t('calendar.removedDoctor')) : '',
+        date: entry ? day(entry.date) : '',
+      };
+    };
+    const target = (over: { data: { current?: unknown } } | null) =>
+      day((over?.data.current as { date?: unknown } | undefined)?.date);
+    return {
+      screenReaderInstructions: { draggable: t('calendar.dnd.instructions') },
+      announcements: {
+        onDragStart: ({ active }: { active: { data: { current?: unknown } } }) =>
+          t('calendar.dnd.start', shift(active.data.current)),
+        onDragOver: ({ over }: { over: { data: { current?: unknown } } | null }) =>
+          over ? t('calendar.dnd.over', { date: target(over) }) : undefined,
+        onDragEnd: ({ active, over }: { active: { data: { current?: unknown } }; over: { data: { current?: unknown } } | null }) =>
+          over
+            ? t('calendar.dnd.end', { ...shift(active.data.current), target: target(over) })
+            : t('calendar.dnd.cancel'),
+        onDragCancel: () => t('calendar.dnd.cancel'),
+      },
+    };
+  }, [t, currentDateFnsLocale, doctorMap]);
+
   const draggedName = dnd.draggedEntry
     ? (doctorMap.get(dnd.draggedEntry.doctorId)?.name ?? t('calendar.removedDoctor'))
     : '';
@@ -312,6 +342,7 @@ export default function ScheduleCalendarView({
             onDragStart={dnd.onDragStart}
             onDragEnd={dnd.onDragEnd}
             onDragCancel={dnd.onDragCancel}
+            accessibility={dndAccessibility}
           >
             <div className="overflow-x-auto">
               <div className="min-w-[640px]">

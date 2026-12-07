@@ -70,4 +70,18 @@ describe('useScheduleDocument: roster edits and undo', () => {
     expect(shiftOn(result.current.schedule, '2026-10-11')).toEqual([]);
     expect(shiftOn(result.current.schedule, '2026-10-20')).toEqual(['a:Pre-assigned']);
   });
+
+  it('does not offer Undo for a step a roster edit already reverted', () => {
+    const { result } = renderHook(() => useScheduleDocument());
+    act(() => result.current.load({ schedule: generated, formValues: form([doctor('a'), doctor('b')]), currentMinInterval: 1 }));
+
+    // B free on the 13th, marked on the calendar (schedule and roster at once)...
+    const free: ScheduleEntry = { date: d('2026-10-13'), doctorId: 'b', assignment: 'Free', dayOfWeek: '' };
+    act(() => result.current.commitWithForm({ ...generated, entries: [...generated.entries, free] }, form([doctor('a'), doctor('b', [], ['2026-10-13'])])));
+    expect(result.current.canUndo).toBe(true);
+    // ...and taken back on the Roster tab.
+    act(() => result.current.setFormValues(form([doctor('a'), doctor('b')])));
+
+    expect(result.current.canUndo).toBe(false);
+  });
 });

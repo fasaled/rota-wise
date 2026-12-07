@@ -28,6 +28,31 @@ interface Snapshot {
 /** What the user sees of a document, to tell whether two states differ. */
 const fingerprint = (d: DocumentState) => JSON.stringify([d.schedule, d.currentMinInterval, d.formValues]);
 
+/**
+ * The document a snapshot brings back. The restored schedule may predate
+ * roster edits (they are not in history): what changed in the roster since
+ * the snapshot was taken is replayed on it.
+ */
+function restoreSnapshot(snapshot: Snapshot, cur: DocumentState): DocumentState {
+  const formValues = snapshot.formValues ?? cur.formValues;
+  const now = formValues.doctors ?? [];
+  const then = snapshot.formValues?.doctors ?? snapshot.roster ?? now;
+  return {
+    schedule: snapshot.schedule && applyRosterToSchedule(snapshot.schedule, then, now).schedule,
+    currentMinInterval: snapshot.currentMinInterval,
+    formValues,
+  };
+}
+
+/** Some snapshot of the stack (newest first) would change what is on screen. */
+function hasEffectiveStep(stack: Snapshot[], cur: DocumentState): boolean {
+  const shown = fingerprint(cur);
+  for (let i = stack.length - 1; i >= 0; i--) {
+    if (fingerprint(restoreSnapshot(stack[i], cur)) !== shown) return true;
+  }
+  return false;
+}
+
 export interface ScheduleDocumentOptions {
   /** Told what a roster edit did to the schedule, so the UI can say it. */
   onRosterSync?: (result: Omit<RosterSyncResult, 'schedule'>, roster: DoctorFormFieldInput[]) => void;
@@ -139,16 +164,7 @@ export function useScheduleDocument({ onRosterSync }: ScheduleDocumentOptions = 
           roster: cur.formValues.doctors,
         }));
         if (!restored) return false;
-        const formValues = restored.formValues ?? cur.formValues;
-        // The restored schedule may predate roster edits (they are not in
-        // history): replay what changed in the roster since it was taken.
-        const now = formValues.doctors ?? [];
-        const then = restored.formValues?.doctors ?? restored.roster ?? now;
-        const next: DocumentState = {
-          schedule: restored.schedule && applyRosterToSchedule(restored.schedule, then, now).schedule,
-          currentMinInterval: restored.currentMinInterval,
-          formValues,
-        };
+        const next = restoreSnapshot(restored, cur);
         if (fingerprint(next) === shown) continue;
         apply(next, Boolean(restored.formValues));
         return true;
@@ -159,6 +175,14 @@ export function useScheduleDocument({ onRosterSync }: ScheduleDocumentOptions = 
 
   const undo = useCallback(() => travel(historyUndo), [travel, historyUndo]);
   const redo = useCallback(() => travel(historyRedo), [travel, historyRedo]);
+
+  // Undo / Redo are offered only if a step would change what is on screen.
+  const { peek, version: historyVersion } = history;
+  const { canUndo, canRedo } = useMemo(() => {
+    void historyVersion;
+    const { past, future } = peek();
+    return { canUndo: hasEffectiveStep(past, doc), canRedo: hasEffectiveStep(future, doc) };
+  }, [peek, historyVersion, doc]);
 
   const { formValues } = doc;
   const doctors = useMemo<DoctorProfile[]>(
@@ -186,7 +210,7 @@ export function useScheduleDocument({ onRosterSync }: ScheduleDocumentOptions = 
     commitWithForm,
     undo,
     redo,
-    canUndo: history.canUndo,
-    canRedo: history.canRedo,
+    canUndo,
+    canRedo,
   };
 }

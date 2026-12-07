@@ -13,10 +13,10 @@ const MAX_HISTORY = 50;
 export function useHistory<T>(maxEntries: number = MAX_HISTORY) {
   const pastRef = useRef<T[]>([]);
   const futureRef = useRef<T[]>([]);
-  const [counts, setCounts] = useState({ past: 0, future: 0 });
+  const [counts, setCounts] = useState({ past: 0, future: 0, version: 0 });
 
   const sync = useCallback(() => {
-    setCounts({ past: pastRef.current.length, future: futureRef.current.length });
+    setCounts((c) => ({ past: pastRef.current.length, future: futureRef.current.length, version: c.version + 1 }));
   }, []);
 
   const push = useCallback(
@@ -60,5 +60,18 @@ export function useHistory<T>(maxEntries: number = MAX_HISTORY) {
     sync();
   }, [sync]);
 
-  return { push, undo, redo, clear, canUndo: counts.past > 0, canRedo: counts.future > 0 };
+  /** The stacks as they are now (oldest first), to inspect without changing them. */
+  const peek = useCallback(() => ({ past: pastRef.current, future: futureRef.current }), []);
+
+  return {
+    push,
+    undo,
+    redo,
+    clear,
+    peek,
+    canUndo: counts.past > 0,
+    canRedo: counts.future > 0,
+    /** Changes whenever the stacks do. */
+    version: counts.version,
+  };
 }

@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import { Controller, useFieldArray, useForm, useWatch, type UseFormReturn } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { format } from 'date-fns';
@@ -105,6 +105,7 @@ const DataInputForm = forwardRef<UseFormReturn<ScheduleFormValues>, DataInputFor
     });
     const { control } = form;
     const dayPickerLabels = useDayPickerLabels();
+    const periodClicksRef = useRef(0);
     useImperativeHandle(ref, () => form, [form]);
 
     const doctorsArray = useFieldArray({ control, name: 'doctors' });
@@ -230,7 +231,11 @@ const DataInputForm = forwardRef<UseFormReturn<ScheduleFormValues>, DataInputFor
                   <Label htmlFor="schedule-period" className={cn(FIELD_LABEL, 'flex h-7 items-center')}>
                     {t('form.dateRange')}
                   </Label>
-                  <Popover>
+                  <Popover
+                    onOpenChange={(open) => {
+                      if (open) periodClicksRef.current = 0;
+                    }}
+                  >
                     <PopoverTrigger asChild>
                       <Button
                         id="schedule-period"
@@ -245,12 +250,18 @@ const DataInputForm = forwardRef<UseFormReturn<ScheduleFormValues>, DataInputFor
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-0">
                       <Calendar
+                        // Redrawn when a new period starts: react-day-picker keeps showing
+                        // the old range otherwise.
+                        key={startDate && !endDate ? `new-${startDate.getTime()}` : 'range'}
                         mode="range"
                         selected={{ from: startDate, to: endDate } as DateRange}
                         onSelect={(r: DateRange | undefined, day: Date) => {
-                          // With a whole period already chosen, a click starts a new one
-                          // (react-day-picker would stretch the old one to that day).
-                          const next = startDate && endDate ? { from: day, to: undefined } : r;
+                          // The first click after opening always starts a new period, and so
+                          // does a click once the period is whole: react-day-picker would
+                          // stretch the old one (or a half-chosen one) to that day instead.
+                          const startsNew = periodClicksRef.current === 0 || Boolean(startDate && endDate);
+                          periodClicksRef.current += 1;
+                          const next = startsNew ? { from: day, to: undefined } : r;
                           form.setValue('startDate', next?.from as Date, { shouldValidate: true, shouldDirty: true });
                           form.setValue('endDate', next?.to as Date, { shouldValidate: true, shouldDirty: true });
                         }}

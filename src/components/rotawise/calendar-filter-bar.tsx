@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useId } from 'react';
-import { ChevronLeft, Search, X } from 'lucide-react';
+import { Check, ChevronLeft, Search, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 import type { DoctorProfile } from '@/lib/types';
 import { useLanguage } from '@/context/language-context';
@@ -28,6 +27,24 @@ const ASSIGNMENT_OPTIONS = [
   { value: 'Pre-assigned', labelKey: 'calendar.filter.assignment.preassigned', Icon: PreAssignedIcon },
   { value: 'Excluded', labelKey: 'calendar.filter.assignment.excluded', Icon: ExcludedIcon },
 ] as const;
+
+/**
+ * The tick of a filter option. A drawn box, not a checkbox control: the option
+ * itself is the button (aria-pressed), and a button cannot hold another one.
+ */
+function CheckMark({ checked }: { checked: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border border-primary',
+        checked && 'bg-primary text-primary-foreground',
+      )}
+    >
+      {checked && <Check className="h-3 w-3" />}
+    </span>
+  );
+}
 
 export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: CalendarFilterBarProps) {
   const { t } = useLanguage();
@@ -68,7 +85,10 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
   // a frame later: moving between levels re-renders the focused button away.
   const handleBlur = () => {
     requestAnimationFrame(() => {
-      if (!containerRef.current?.contains(document.activeElement)) close();
+      // Open only while the focus is in the field or in the menu (not on the
+      // filter chips or "clear all", which share the bar).
+      const el = document.activeElement;
+      if (el !== inputRef.current && !document.getElementById(menuId)?.contains(el)) close();
     });
   };
 
@@ -83,16 +103,23 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
       return;
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const options = Array.from(containerRef.current?.querySelectorAll<HTMLElement>('[data-filter-option]') ?? []);
-    if (!isOpen) setIsOpen(true);
-    if (options.length === 0) return;
     e.preventDefault();
-    const index = options.indexOf(document.activeElement as HTMLElement);
+    const options = () =>
+      Array.from(containerRef.current?.querySelectorAll<HTMLElement>('[data-filter-option]') ?? []);
+    if (!isOpen) {
+      // Open, then go to the first option once it is drawn.
+      setIsOpen(true);
+      requestAnimationFrame(() => options()[0]?.focus());
+      return;
+    }
+    const list = options();
+    if (list.length === 0) return;
+    const index = list.indexOf(document.activeElement as HTMLElement);
     const next =
       index === -1
-        ? e.key === 'ArrowDown' ? 0 : options.length - 1
-        : (index + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
-    options[next].focus();
+        ? e.key === 'ArrowDown' ? 0 : list.length - 1
+        : (index + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length;
+    list[next].focus();
   };
 
   const navigateTo = (lvl: DropdownLevel) => {
@@ -108,10 +135,11 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Backspace' && searchText === '' && activeFilters.length > 0) {
+    // Backspace on an empty field goes back a level, then removes the last filter.
+    if (e.key === 'Backspace' && searchText === '') {
       if (level !== 'root') {
         navigateTo('root');
-      } else {
+      } else if (activeFilters.length > 0) {
         onFiltersChange(activeFilters.slice(0, -1));
       }
     }
@@ -253,7 +281,6 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
               <button
                 type="button"
                 tabIndex={-1}
-                data-filter-option
                 className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground border-b hover:bg-muted transition-colors"
                 onClick={() => navigateTo('root')}
               >
@@ -266,6 +293,9 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
                   autoFocus
                   value={searchText}
                   onChange={e => setSearchText(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Backspace' && searchText === '') navigateTo('root');
+                  }}
                   placeholder={t('calendar.filter.searchDoctors')}
                   aria-label={t('calendar.filter.searchDoctors')}
                   className="w-full text-xs outline-none bg-transparent placeholder:text-muted-foreground"
@@ -291,7 +321,7 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
                           aria-pressed={checked}
                           onClick={() => toggleFilter({ type: 'doctor', value: doc.id, label: doc.name })}
                         >
-                          <Checkbox checked={checked} tabIndex={-1} aria-hidden="true" className="h-3.5 w-3.5 pointer-events-none" />
+                          <CheckMark checked={checked} />
                           <span className="truncate">{doc.name}</span>
                         </button>
                       );
@@ -308,7 +338,6 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
               <button
                 type="button"
                 tabIndex={-1}
-                data-filter-option
                 className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-xs text-muted-foreground border-b hover:bg-muted transition-colors"
                 onClick={() => navigateTo('root')}
               >
@@ -332,7 +361,7 @@ export function CalendarFilterBar({ doctors, activeFilters, onFiltersChange }: C
                       aria-pressed={checked}
                       onClick={() => toggleFilter({ type: 'assignment', value, label })}
                     >
-                      <Checkbox checked={checked} tabIndex={-1} aria-hidden="true" className="h-3.5 w-3.5 pointer-events-none" />
+                      <CheckMark checked={checked} />
                       <span className="flex items-center gap-1.5">
                         <Icon className="h-3 w-3" aria-hidden="true" />
                         {label}

@@ -153,7 +153,7 @@
   "theme.dark": "Dark",
   "theme.system": "System",
   "warnings.multiplePreAssignedInput": "Multiple doctors ({doctors}) are pre-assigned to the same calendar date: {date}. Please review.",
-  "warnings.uncoveredDay": "No doctor could be assigned to {date} because of the constraints (e.g. minimum rest, free days or unit coverage). The day has no shift.",
+  "warnings.uncoveredDay": "{date} has no shift. Assign a doctor on the calendar, or generate again.",
   "warnings.consecutiveDays": "{doctor} is on call on two consecutive days: {date1} and {date2}. Nobody may work two days in a row.",
   "warnings.brokenMinInterval": "{doctor} has only {interval} rest day(s) between the shifts on {date1} and {date2} (minimum: {required}).",
   "warnings.workOnFreeDay": "{doctor} is scheduled to work on a free day: {date}.",
@@ -283,6 +283,11 @@
   "warnings.preAssignmentUncovered": "{doctor} is pre-assigned on {date} in the roster, but that day has no shift in the calendar.",
   "calendar.nav.previousMonth": "Previous month",
   "calendar.nav.nextMonth": "Next month",
-  "form.datesOutsidePeriod": "{count} more outside the period (no effect)",
-  "form.datesOutsidePeriod.remove": "Remove them"
+  "form.datesOutsidePeriod": "{count} more outside the period",
+  "form.datesOutsidePeriod.remove": "Remove them",
+  "calendar.dnd.instructions": "Drag with the mouse to move or swap this shift, or press Enter to change it with the doctor picker.",
+  "calendar.dnd.start": "Moving {doctor}'s shift on {date}.",
+  "calendar.dnd.over": "Over {date}.",
+  "calendar.dnd.end": "{doctor}'s shift on {date} dropped on {target}.",
+  "calendar.dnd.cancel": "Move cancelled."
 }
